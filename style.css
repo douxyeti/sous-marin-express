@@ -266,14 +266,16 @@ body.small-screen #msg { font-size: 18px; padding: 12px 20px; }
 body.small-screen #hint { font-size: 14px; }
 body.small-screen #stats { font-size: 14px; }
 body.small-screen #label { font-size: 16px; }
-body.small-screen #ticket { font-size: 13.5px; padding: 9px 12px; width: min(240px, 34vw); max-height: 92vh; overflow: hidden; }
+body.small-screen #ticket { font-size: 13.5px; padding: 9px 12px; width: min(300px, 40vw); max-height: 92vh; overflow: hidden; }
 body.small-screen #ticket h2 { font-size: 15px; margin-bottom: 4px; }
 body.small-screen #ticket li { padding-top: 1px; padding-bottom: 1px; }
 /* billet replié par défaut : titre + prochaine étape ; un toucher l'ouvre */
 body.small-screen #ticket { pointer-events: auto; }
 body.small-screen #ticket:not(.open) ul { display: none; }
+body.small-screen #ticket:not(.open) .rest { display: block; }
 body.small-screen #ticket:not(.open) .tip { border-top: 0; padding-top: 0; margin-top: 2px; }
 #ticket .more { display: none; }
+#ticket .rest { display: none; margin: 2px 0 6px; font-size: 13.5px; line-height: 1.4; font-weight: 600; }
 body.small-screen #ticket .more { display: block; margin: 5px 0 0; font-size: 12px; color: #8a7f70; }
 body.small-screen #stick { width: 140px; height: 140px; margin: -70px 0 0 -70px; }
 body.small-screen #update { font-size: 16px; padding: 13px 18px; }

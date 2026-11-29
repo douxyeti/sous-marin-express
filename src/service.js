@@ -344,7 +344,12 @@ export class Service {
     }
     const o = c.order, s = this.current();
     const sum = s ? s.summary() : null;
-    const row = (ok, text) => `<li class="${ok ? 'ok' : ''}">${text}</li>`;
+    // `rest` : ce qui manque encore, affiché en clair sur téléphone même billet replié
+    const rest = [];
+    const row = (ok, text) => {
+      if (!ok) rest.push(text.split('<b>').join(' ').split('</b>').join(''));
+      return `<li class="${ok ? 'ok' : ''}">${text}</li>`;
+    };
     let html = `<h2>${o.item.name} <span>${o.size} po</span></h2>`;
     if (c.state === 'paie') {
       const r = c.result;
@@ -376,7 +381,7 @@ export class Service {
       else if (!veg.every(done)) tip = 'Ajoute les légumes';
       else if (o.sauces.some((sc) => (sum.sauces[sc.id] || 0) < o.sauceMin)) tip = 'Presse la sauce en filet';
       else tip = 'Ferme le dessus du pain';
-      html += `</ul><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
+      html += `</ul><p class="rest">${rest.length ? rest.join(' · ') : 'Tout y est'}</p><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
     html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
     if (html !== this.ticketHtml) {
