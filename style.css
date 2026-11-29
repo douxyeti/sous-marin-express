@@ -101,6 +101,7 @@ html, body {
 
 #binlabels span.bas { background: rgba(232, 176, 74, .96); }
 #binlabels span.vide { background: rgba(179, 50, 31, .96); color: #fff; }
+#binlabels span.num.nom { padding: 2px 8px; font-size: 13px; font-weight: 700; border-width: 1px; white-space: nowrap; }
 #binlabels span.num { min-width: 30px; padding: 3px 9px; border-radius: 999px; color: #fff; font-size: 17px; font-weight: 900; text-align: center; border: 2px solid #fff; }
 #binlabels span.sauce { background: rgba(40, 36, 33, .9); color: #fbf6ea; transform-origin: 50% 100%; }
 #binlabels span.pain { background: rgba(232, 176, 74, .95); transform-origin: 50% 100%; }
@@ -372,7 +373,14 @@ body.small-screen #update { font-size: 16px; padding: 13px 18px; }
 #tab-accounts { display: none; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; flex: 1; min-height: 0; padding: 10px 14px 14px; }
 #tablet[data-tab="acc"] #tab-accounts { display: block; }
 #tablet[data-tab="acc"] .cols, #tablet[data-tab="acc"] #tab-list, #tablet[data-tab="acc"] footer { display: none; }
-#tablet[data-tab="prix"] #tab-accounts { display: block; }
+#tablet[data-tab="prix"] #tab-accounts, #tablet[data-tab="equipe"] #tab-accounts { display: block; }
+#tablet[data-tab="equipe"] .cols, #tablet[data-tab="equipe"] #tab-list, #tablet[data-tab="equipe"] footer { display: none; }
+#tab-accounts .postes { display: flex; flex-wrap: wrap; gap: 5px; }
+#tab-accounts .postes button, #tab-accounts button.act { padding: 8px 10px; border: 0; border-radius: 9px; background: #2a323c; color: var(--cream); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+#tab-accounts .postes button.on { background: var(--gold); color: #1c1a14; }
+#tab-accounts button.act.go { background: #2f7a3f; }
+#tab-accounts button.act.no { background: #7a2a22; }
+#tab-accounts td small { opacity: .7; }
 #tablet[data-tab="prix"] .cols, #tablet[data-tab="prix"] #tab-list, #tablet[data-tab="prix"] footer { display: none; }
 #tab-forecast { margin: 0; padding: 8px 14px; background: #2f3a46; font-size: 14px; line-height: 1.45; }
 #tab-forecast small { opacity: .75; }

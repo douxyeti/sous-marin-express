@@ -1,5 +1,6 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
 import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
+import { CANDIDATES, POSTS } from './staff.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
 const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5, pain: 3 };
@@ -24,6 +25,15 @@ export class Tablet {
     this.tab = 'inv';
     this.accEl = document.getElementById('tab-accounts');
     this.accEl.addEventListener('click', (e) => {
+      const st = e.target.closest('button[data-hire],button[data-fire],button[data-post]');
+      if (st) {
+        const staff = this.game.staff;
+        if (st.dataset.hire) staff.hire(st.dataset.hire);
+        else if (st.dataset.fire) staff.fire(st.dataset.fire);
+        else staff.setPost(st.dataset.who, st.dataset.post);
+        this.render();
+        return;
+      }
       const b = e.target.closest('button[data-price]');
       if (!b) return;
       const it = MENU.find((m) => m.id === b.dataset.price);
@@ -148,6 +158,26 @@ export class Tablet {
     this.accEl.innerHTML = html;
   }
 
+  // Onglet « Employés » : embaucher, donner un poste, renvoyer.
+  renderStaff() {
+    const staff = this.game.staff;
+    const dots = (v) => '●'.repeat(v >= 1.2 ? 3 : v >= 0.9 ? 2 : 1) + '○'.repeat(v >= 1.2 ? 0 : v >= 0.9 ? 1 : 2);
+    let html = `<p class="aide">Les salaires sont payés à la fin de chaque journée et inscrits dans les comptes. Total par jour : <b>${prix(staff.wages())}</b>.</p>`;
+    html += '<h3>Ton équipe</h3><table><tr><th>Employé</th><th>Salaire</th><th>Poste</th><th>En ce moment</th><th></th></tr>';
+    for (const e of staff.team) {
+      html += `<tr><td><b>${e.def.name}</b><br><small>Rapidité ${dots(e.def.speed)}</small></td><td>${prix(e.def.wage)} / jour</td><td><div class="postes">` +
+        POSTS.map(([id, name]) => `<button type="button" data-post="${id}" data-who="${e.def.id}" class="${e.post === id ? 'on' : ''}">${name}</button>`).join('') +
+        `</div></td><td><small>${staff.status(e)}</small></td><td><button type="button" class="act no" data-fire="${e.def.id}">Renvoyer</button></td></tr>`;
+    }
+    if (!staff.team.length) html += '<tr><td colspan="5">Personne pour le moment. Embauche un candidat ci-dessous.</td></tr>';
+    html += '</table><h3>Candidats</h3><table><tr><th>Candidat</th><th>Profil</th><th>Rapidité</th><th>Salaire</th><th></th></tr>';
+    for (const c of CANDIDATES.filter((c) => !staff.has(c.id)))
+      html += `<tr><td><b>${c.name}</b></td><td>${c.about}</td><td>${dots(c.speed)}</td><td>${prix(c.wage)} / jour</td><td><button type="button" class="act go" data-hire="${c.id}">Embaucher</button></td></tr>`;
+    if (staff.team.length === CANDIDATES.length) html += '<tr><td colspan="5">Tous les candidats travaillent déjà pour toi.</td></tr>';
+    html += '</table><p class="aide"><b>Sous-marins</b> : prend un client du comptoir et fait son sous-marin. <b>Caisse</b> : remet biscuits, croustilles et verres, puis encaisse. <b>Préparation</b> : range la livraison (coupe, cuit, remplit les bacs).</p>';
+    this.accEl.innerHTML = html;
+  }
+
   // Bandeau de prévision : combien de clients aujourd'hui et demain.
   forecastText() {
     const svc = this.game.service, d = svc.day, a = svc.weekday(d), b = svc.weekday(d + 1);
@@ -163,6 +193,7 @@ export class Tablet {
     document.getElementById('tab-forecast').innerHTML = this.forecastText();
     if (this.tab === 'acc') { this.renderAccounts(); return; }
     if (this.tab === 'prix') { this.renderPrices(); return; }
+    if (this.tab === 'equipe') { this.renderStaff(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {
       html += cat === 'extra' ? `<h3>${title}</h3>` : `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${cat === 'pain' ? 6 : CASE_SIZE}</small></h3>`;

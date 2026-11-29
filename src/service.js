@@ -150,6 +150,7 @@ export class Service {
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
     for (const def of Object.values(game.CATALOG)) game.inv.stock[def.id] = save.stock?.[def.id] ?? (def.isExtra ? def.start : def.isBread ? 6 : MORNING_STOCK);
     this.savedBakery = save.bakery || null;
+    this.savedStaff = save.staff || []; // employés embauchés et leur poste
     for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
     this.ticketEl = document.getElementById('ticket');
     this.statsEl = document.getElementById('stats');
@@ -184,7 +185,7 @@ export class Service {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff })); } catch { /* stockage indisponible */ }
   }
 
   // ----- comptabilité -----
@@ -329,7 +330,7 @@ export class Service {
 
   // Un pain vient d'être ouvert : il devient le sous-marin du billet choisi (ou du premier client sans sous-marin).
   assign(s) {
-    const free = (c) => c && c.slot != null && c.state === 'commande' && !c.sandwich;
+    const free = (c) => c && c.slot != null && c.state === 'commande' && !c.sandwich && !c.worker; // pas un client déjà pris par un employé
     const c = free(this.selected) ? this.selected : this.atCounter().find(free);
     if (!c) return null;
     c.sandwich = s;
@@ -396,7 +397,12 @@ export class Service {
     }
     for (const c of this.line) if (c.sandwich?.ent.dead) c.sandwich = null; // sous-marin jeté
     if (!this.active || this.active.slot == null)
-      this.selected = this.line.find((c) => c.slot != null && c.state === 'commande') || this.line.find((c) => c.slot != null) || null;
+      this.selected = this.line.find((c) => c.slot != null && c.state === 'commande' && !c.worker) || this.line.find((c) => c.slot != null && c.state === 'commande') || this.line.find((c) => c.slot != null) || null;
+    // un employé vient de prendre mon client : mon billet passe au client libre suivant
+    if (this.active?.worker && !this.active.sandwich) {
+      const mine = this.line.find((c) => c.slot != null && c.state === 'commande' && !c.worker);
+      if (mine) this.selected = mine;
+    }
     // ceux dont le sous-marin est emballé (ou déjà servi) passent à la caisse, dans l'ordre où ils sont prêts
     const ready = this.line.filter((c) => c.slot != null && (c.state === 'paie' || c.sandwich?.wrapped));
     for (const c of this.line) c.readyAt = ready.includes(c) ? (c.readyAt ?? this.clock) : null;
@@ -413,6 +419,7 @@ export class Service {
       if (!waiting && arrived && c.state === 'entre') {
         if (!this.acceptsPrice(c)) continue; // trop cher : il est reparti
         c.state = 'commande';
+        c.orderedAt = this.clock;
         this.game.msg(`Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
       }
       if (c.state === 'commande' || (waiting && arrived)) c.patience -= dt * (waiting ? 0.15 : 1);
@@ -540,12 +547,13 @@ export class Service {
   endDay() {
     this.running = false;
     this.setOpen(false);
+    const salaires = this.game.staff?.payDay() || 0; // les salaires sortent de la caisse, ligne par ligne au journal
     const served = this.results.filter((r) => !r.left);
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
       tropCher: this.results.filter((r) => r.price).length,
-      ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, noteMoyenne: avg, caisse: this.cash,
+      ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, salaires, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
     this.day++;
@@ -611,7 +619,8 @@ export class Service {
       const meatCheese = Object.keys(o.needs).filter((id) => !(id in VEG_PORTION));
       const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
       let tip;
-      if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
+      if (c.worker) tip = `${c.worker.def.name} s’en occupe`;
+      else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
       else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
       else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';

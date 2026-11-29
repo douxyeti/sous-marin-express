@@ -88,8 +88,10 @@ export async function loadPeople(onProgress) {
   return {
     count: models.length,
     // Un client : groupe à placer dans la scène, boîte de clic, et bascule marche / attente.
-    make() {
-      const m = models[next++ % models.length];
+    make(sexe) {
+      let m = models[next++ % models.length];
+      // un employé nommé : on prend le prochain modèle du bon sexe
+      for (let k = 0; sexe && m.sexe !== sexe && k < models.length; k++) m = models[next++ % models.length];
       const group = new THREE.Group();
       const body = SkeletonUtils.clone(m.fbx);
       const tall = 1.6 + Math.random() * 0.2; // taille en mètres

@@ -20,6 +20,7 @@ import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
+import { Staff } from './staff.js';
 import { Prep } from './prep.js';
 import { Bakery } from './bakery.js';
 import { initUpdates } from './update.js';
@@ -226,6 +227,7 @@ async function boot() {
   game.prep.restore(game.service.savedPrep);
   const hands = (game.hands = new Hands(game));
   game.quality = quality;
+  game.staff = new Staff(game);
   const binLabels = new BinLabels(game);
   player.onTap = (x, y) => hands.tap(x, y);
   player.onPress = (x, y) => hands.press(x, y);
@@ -270,6 +272,7 @@ async function boot() {
       `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
       `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +
       `<dt>Achats d’ingrédients</dt><dd>− ${prix(s.achats)}</dd>` +
+      (s.salaires ? `<dt>Salaires</dt><dd>− ${prix(s.salaires)}</dd>` : '') +
       `<dt>Caisse totale</dt><dd>${prix(s.caisse)}</dd></dl>`;
     summaryEl.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock();
@@ -301,6 +304,7 @@ async function boot() {
       game.service.update(dt);
       game.tablet.update(dt);
       game.bakery.update(dt);
+      game.staff.update(dt);
     }
     physics.step(dt);
     hands.show(dt);

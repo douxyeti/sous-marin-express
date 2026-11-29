@@ -59,14 +59,14 @@ export class BinLabels {
 
   // Pastilles « 1 », « 2 », « 3 » : créées et retirées au fil des clients et des sous-marins.
   updateTags(cam, w, h) {
-    const live = this.game.service?.running ? this.game.service.tags() : [];
+    const live = [...(this.game.service?.running ? this.game.service.tags() : []), ...(this.game.staff ? this.game.staff.tags() : [])];
     const seen = new Set();
     for (const t of live) {
       seen.add(t.key);
       let el = this.tags.get(t.key);
       if (!el) {
         el = document.createElement('span');
-        el.className = 'num';
+        el.className = t.small ? 'num nom' : 'num';
         this.root.appendChild(el);
         this.tags.set(t.key, el);
       }
