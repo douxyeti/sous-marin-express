@@ -357,6 +357,46 @@ export function buildWorld({ scene, physics, T, quality }) {
     };
   }
 
+  // tablette d'inventaire et de commande, sur son pied
+  {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 340;
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#10161d';
+    g2.fillRect(0, 0, 512, 340);
+    g2.fillStyle = '#e8b04a';
+    g2.fillRect(0, 0, 512, 70);
+    g2.fillStyle = '#10161d';
+    g2.font = '800 40px "Segoe UI", Arial, sans-serif';
+    g2.textBaseline = 'middle';
+    g2.fillText('INVENTAIRE', 22, 38);
+    g2.fillStyle = '#fbf6ea';
+    g2.font = '600 34px "Segoe UI", Arial, sans-serif';
+    g2.fillText('Stock des bacs', 22, 130);
+    g2.fillText('Commande au fournisseur', 22, 190);
+    g2.fillStyle = '#2f7a3f';
+    g2.fillRect(22, 240, 468, 70);
+    g2.fillStyle = '#fff';
+    g2.textAlign = 'center';
+    g2.fillText('TOUCHER POUR OUVRIR', 256, 277);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const tg = new THREE.Group();
+    tg.position.set(0.72, CT, -3.34);
+    scene.add(tg);
+    box(0.12, 0.012, 0.12, M.blackMetal, 0, 0.006, 0, { parent: tg });
+    box(0.02, 0.12, 0.02, M.blackMetal, 0, 0.06, -0.03, { parent: tg });
+    const scr = new THREE.Group();
+    scr.position.set(0, 0.17, 0);
+    scr.rotation.x = -0.42;
+    tg.add(scr);
+    box(0.3, 0.21, 0.012, M.black, 0, 0, 0, { parent: scr });
+    add(new THREE.PlaneGeometry(0.28, 0.186), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.85, roughness: 0.25 }), 0, 0, 0.0065, { parent: scr, cast: false, recv: false });
+    physics.tag(physics.staticBox(0.72, CT + 0.15, -3.34, 0.16, 0.15, 0.08), { type: 'tablette' });
+    out.tablet = new THREE.Vector3(0.72, CT + 0.32, -3.34);
+  }
+
   // évier lave-mains
   box(0.46, 0.006, 0.34, M.steelDark, 1.6, CT + 0.001, -3.26, { cast: false });
   box(0.5, 0.012, 0.02, M.chrome, 1.6, CT + 0.006, -3.08, { cast: false });

@@ -86,10 +86,14 @@ export class Oven {
     let text = '--:--', col = '#3dff8a';
     if (this.open) text = 'OUVERT';
     else if (s) {
-      const sec = Math.floor(s.toast * TOAST_SECONDS);
-      text = '0:' + String(sec).padStart(2, '0');
-      if (s.toast > 1.2) col = '#ff4a3a';
-      else if (s.toast >= 0.75) col = '#ffd23a';
+      // compte à rebours : il reste tant de secondes avant « grillé à point »
+      const left = Math.ceil((1 - s.toast) * TOAST_SECONDS - 1e-6);
+      if (left > 0) text = '0:' + String(left).padStart(2, '0');
+      else {
+        const over = Math.floor((s.toast - 1) * TOAST_SECONDS);
+        text = over < 2 ? 'PRÊT' : '+0:' + String(over).padStart(2, '0');
+        col = s.toast > 1.2 ? '#ff4a3a' : '#ffd23a';
+      }
     }
     if (text + col === this.shown) return;
     this.shown = text + col;

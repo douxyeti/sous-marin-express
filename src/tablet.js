@@ -1,0 +1,148 @@
+// La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
+import { prix } from './data.js';
+import { BIN_CAPACITY } from './food.js';
+
+export const CASE_SIZE = 20; // morceaux par caisse
+const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5 };
+const GROUPS = [['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
+const TARGET = 30; // stock visé par le bouton « quantités conseillées »
+const LOW = 12; // en dessous, le bac est jugé bas
+const DELIVERY_SECONDS = 25;
+
+export class Tablet {
+  constructor(game) {
+    this.game = game;
+    this.el = document.getElementById('tablet');
+    this.list = document.getElementById('tab-list');
+    this.cashEl = document.getElementById('tab-cash');
+    this.totalEl = document.getElementById('tab-total');
+    this.orderBtn = document.getElementById('tab-order');
+    this.noteEl = document.getElementById('tab-note');
+    this.qty = {}; // caisses demandées par ingrédient
+    this.pending = null; // commande en route : { items: {id: morceaux}, eta }
+    this.isOpen = false;
+    document.getElementById('tab-close').addEventListener('click', () => this.close());
+    document.getElementById('tab-auto').addEventListener('click', () => { this.suggest(); this.render(); });
+    this.orderBtn.addEventListener('click', () => this.order());
+    addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.isOpen) this.close(); });
+    this.list.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (!b) return;
+      const id = b.dataset.id, max = this.maxCases(id);
+      this.qty[id] = Math.max(0, Math.min(max, (this.qty[id] || 0) + Number(b.dataset.d)));
+      this.render();
+    });
+  }
+
+  // Un bac ne déborde pas : on ne commande pas plus que la place libre.
+  maxCases(id) {
+    return Math.max(0, Math.floor((BIN_CAPACITY * 1.5 - this.game.inv.get(id)) / CASE_SIZE));
+  }
+  price(def) {
+    return CASE_PRICE[def.cat];
+  }
+  total() {
+    return Object.entries(this.qty).reduce((n, [id, q]) => n + q * this.price(this.game.FOOD[id]), 0);
+  }
+
+  // Pré-remplit la commande : seulement les bacs bas (12 morceaux ou moins), les plus vides d'abord,
+  // sans jamais dépasser l'argent en caisse.
+  suggest() {
+    this.qty = {};
+    let budget = this.game.service.cash;
+    const low = Object.values(this.game.FOOD)
+      .filter((d) => this.game.inv.get(d.id) <= LOW)
+      .sort((x, y) => this.game.inv.get(x.id) - this.game.inv.get(y.id));
+    for (const def of low) {
+      let q = Math.min(this.maxCases(def.id), Math.ceil((TARGET - this.game.inv.get(def.id)) / CASE_SIZE));
+      while (q > 0 && q * this.price(def) > budget + 1e-9) q--;
+      if (q > 0) {
+        this.qty[def.id] = q;
+        budget -= q * this.price(def);
+      }
+    }
+  }
+
+  open() {
+    const g = this.game;
+    this.isOpen = true;
+    g.player.enabled = false;
+    g.player.keys.clear();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (!this.pending && !Object.values(this.qty).some(Boolean)) this.suggest();
+    this.render();
+    this.el.classList.add('on');
+  }
+
+  close() {
+    const g = this.game;
+    this.isOpen = false;
+    this.el.classList.remove('on');
+    g.player.enabled = true;
+    if (!g.coarse) g.player.requestLock();
+    document.body.classList.toggle('pointer-free', !g.player.locked);
+  }
+
+  render() {
+    const g = this.game, svc = g.service;
+    this.cashEl.textContent = `Caisse : ${prix(svc.cash)}`;
+    let html = '';
+    for (const [cat, title] of GROUPS) {
+      html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${CASE_SIZE}</small></h3>`;
+      for (const def of Object.values(g.FOOD).filter((d) => d.cat === cat)) {
+        const n = g.inv.get(def.id), q = this.qty[def.id] || 0;
+        const cls = n <= 0 ? 'vide' : n <= 8 ? 'bas' : '';
+        const arrive = this.pending?.items[def.id] ? ` <i>+${this.pending.items[def.id]} en route</i>` : '';
+        html +=
+          `<div class="row"><span class="nom">${def.name}</span><span class="stock ${cls}">${n}${arrive}</span>` +
+          `<span class="qte"><button type="button" data-id="${def.id}" data-d="-1" aria-label="Moins">−</button><b>${q}</b>` +
+          `<button type="button" data-id="${def.id}" data-d="1" aria-label="Plus">+</button></span>` +
+          `<span class="cout">${q ? prix(q * this.price(def)) : ''}</span></div>`;
+      }
+    }
+    this.list.innerHTML = html;
+    const total = this.total();
+    this.totalEl.textContent = `Total : ${prix(total)}`;
+    const tooPoor = total > svc.cash + 1e-9;
+    this.orderBtn.disabled = !!this.pending || total <= 0 || tooPoor;
+    this.orderBtn.textContent = this.pending ? 'Livraison en route…' : 'Commander';
+    this.noteEl.textContent = this.pending
+      ? `Livraison dans ${Math.max(1, Math.ceil(this.pending.eta))} s.`
+      : tooPoor ? 'Pas assez d’argent en caisse : réduis la commande.' : total <= 0 ? 'Choisis des quantités avec + et −.' : '';
+  }
+
+  order() {
+    const g = this.game, svc = g.service, total = this.total();
+    if (this.pending || total <= 0 || total > svc.cash + 1e-9) return;
+    const items = {};
+    for (const [id, q] of Object.entries(this.qty)) if (q > 0) items[id] = q * CASE_SIZE;
+    svc.cash = +(svc.cash - total).toFixed(2);
+    svc.spent = (svc.spent || 0) + total;
+    this.pending = { items, eta: DELIVERY_SECONDS };
+    this.qty = {};
+    g.sound.play('caisse');
+    g.msg(`Commande passée : ${prix(total)}. Livraison dans ${DELIVERY_SECONDS} secondes.`);
+    svc.save();
+    this.render();
+  }
+
+  // PROVISOIRE jusqu'à l'étape « livraison » : la commande arrive directement dans les bacs.
+  deliver() {
+    const g = this.game, p = this.pending;
+    if (!p) return;
+    this.pending = null;
+    for (const [id, n] of Object.entries(p.items)) g.inv.add(id, n);
+    g.sound.play('clochette');
+    g.msg('Livraison arrivée : les bacs sont regarnis.');
+    g.service.save();
+    if (this.isOpen) this.render();
+  }
+
+  update(dt) {
+    if (!this.pending) return;
+    const before = Math.ceil(this.pending.eta);
+    this.pending.eta -= dt;
+    if (this.pending.eta <= 0) this.deliver();
+    else if (this.isOpen && Math.ceil(this.pending.eta) !== before) this.render();
+  }
+}

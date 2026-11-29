@@ -4,7 +4,8 @@ import { showBinLevel } from './food.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
 
 const SAVE_KEY = 'sous-marin-express.v1';
-const MORNING_STOCK = 24; // morceaux par bac au début (en attendant les commandes au fournisseur)
+const MORNING_STOCK = 24; // morceaux par bac le tout premier jour ; ensuite, c'est au joueur de commander
+const START_CASH = 60;
 const LANE = 0.9; // couloir de la salle, parallèle au comptoir
 const COUNTER_Z = 0.22; // où se tient le client servi
 const DOOR = { x: 2.97, z: 4.7 };
@@ -127,7 +128,7 @@ export class Service {
     this.names = Object.fromEntries(Object.values(game.FOOD).map((f) => [f.id, f.name]));
     const save = this.load();
     this.day = save.day || 1;
-    this.cash = save.cash || 0;
+    this.cash = save.cash ?? START_CASH; // un fonds de départ pour la première commande
     this.best = save.best || 0;
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
     for (const id of Object.keys(game.FOOD)) game.inv.stock[id] = save.stock?.[id] ?? MORNING_STOCK;
@@ -161,10 +162,9 @@ export class Service {
     this.results = [];
     this.dayCash = 0;
     this.dayTips = 0;
+    this.spent = 0;
     this.spawnIn = 2.5;
     this.running = true;
-    // PROVISOIRE, jusqu'à l'étape « commande » : chaque matin, les bacs sont remis au niveau de départ.
-    for (const id of Object.keys(this.game.FOOD)) if (this.game.inv.get(id) < MORNING_STOCK) this.game.inv.set(id, MORNING_STOCK);
     this.setOpen(false);
     this.game.msg(`Jour ${this.day} : le resto est fermé. Va retourner la pancarte de la porte.`);
   }
@@ -368,7 +368,7 @@ export class Service {
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
-      ventes: this.dayCash, pourboires: this.dayTips, noteMoyenne: avg, caisse: this.cash,
+      ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
     this.day++;
@@ -384,7 +384,8 @@ export class Service {
     if (!c || c.state === 'entre') {
       // resto fermé, personne en salle : on rappelle quoi faire
       if (!this.open && this.running && !this.line.length && !this.spawned) {
-        const html = '<h2>Resto fermé</h2><p class="rest" style="display:block">Prépare ta cuisine, puis va à la porte d’entrée.</p><p class="tip">➜ Retourne la pancarte pour ouvrir</p>';
+        const low = Object.values(this.game.FOOD).filter((f) => this.game.inv.get(f.id) <= 8).length;
+        const html = '<h2>Resto fermé</h2><p class="rest" style="display:block">' + (low ? `${low} bac${low > 1 ? 's' : ''} presque vide${low > 1 ? 's' : ''} : commande sur la tablette du comptoir arrière.` : 'Les bacs sont garnis.') + '</p><p class="tip">➜ ' + (low ? 'Fais ton inventaire, puis retourne la pancarte' : 'Retourne la pancarte de la porte pour ouvrir') + '</p>';
         if (html !== this.ticketHtml) { this.ticketHtml = html; this.ticketEl.innerHTML = html; }
         this.ticketEl.classList.add('on');
       } else this.ticketEl.classList.remove('on');

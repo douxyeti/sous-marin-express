@@ -17,6 +17,7 @@ import { prix } from './data.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
+import { Tablet } from './tablet.js';
 import { initUpdates } from './update.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
@@ -193,6 +194,8 @@ async function boot() {
     return null;
   });
   game.service = new Service(game);
+  game.coarse = coarse;
+  game.tablet = new Tablet(game);
   const hands = (game.hands = new Hands(game));
   game.quality = quality;
   const binLabels = new BinLabels(game);
@@ -236,6 +239,7 @@ async function boot() {
       `<dt>Note moyenne</dt><dd>${s.noteMoyenne} %</dd>` +
       `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
       `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +
+      `<dt>Achats d’ingrédients</dt><dd>− ${prix(s.achats)}</dd>` +
       `<dt>Caisse totale</dt><dd>${prix(s.caisse)}</dd></dl>`;
     summaryEl.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock();
@@ -263,7 +267,10 @@ async function boot() {
     props.update(dt);
     game.oven.update(dt);
     for (const s of game.sandwiches) s.update(dt);
-    if (player.enabled) game.service.update(dt);
+    if (player.enabled || game.tablet.isOpen) {
+      game.service.update(dt);
+      game.tablet.update(dt);
+    }
     physics.step(dt);
     hands.show(dt);
     binLabels.update();
