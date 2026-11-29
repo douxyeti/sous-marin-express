@@ -9,7 +9,9 @@ const path = require('path');
 
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const APP_PORT = 5191, DBG_PORT = 9341;
-const URL = `http://localhost:${APP_PORT}/`;
+// node tools/check-pwa.js <adresse> : vérifie un site déjà en ligne (sans l'étape « serveur coupé »)
+const REMOTE = process.argv[2] || '';
+const URL = REMOTE || `http://localhost:${APP_PORT}/`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -74,6 +76,14 @@ async function main() {
     result.erreursInstallation = (inst.result?.installabilityErrors || []).map((e) => e.errorId);
     result.boutonInstaller = await evaluate(`!document.getElementById('install').hidden`);
 
+    if (REMOTE) {
+      ws.close();
+      console.log(JSON.stringify(result, null, 2));
+      const good = result.enLigne?.jeu && String(result.serviceWorker).startsWith('actif') && result.erreursInstallation.length === 0;
+      console.log(good ? 'RÉSULTAT : site en ligne OK (le jeu démarre, service worker actif, installable)' : 'RÉSULTAT : ÉCHEC');
+      process.exitCode = good ? 0 : 1;
+      return;
+    }
     server.kill();
     await sleep(800);
     // preuve prise hors du navigateur (le service worker masquerait la panne)
