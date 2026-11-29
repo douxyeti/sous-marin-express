@@ -114,6 +114,18 @@ export class Hands {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
     if (t?.tag?.type === 'tablette' && !this.item) return { text: 'Ouvrir la tablette : inventaire et commande', run: () => g.tablet.open() };
     if (t?.tag?.type === 'pancarte') return { text: g.service.open ? 'Retourner la pancarte : fermer' : 'Retourner la pancarte : ouvrir', run: () => g.service.toggleOpen() };
+    if (it?.isExtra) {
+      // un accompagnement en main : pour le client à la caisse, ou retour à son poste
+      if (t?.customer) {
+        const c = t.customer, svc = g.service;
+        if (!svc.canGive(c)) return { text: 'Pas encore', run: () => g.msg('Remets les accompagnements quand le client est à la caisse.') };
+        if (!svc.wantsSide(c, it)) return { text: 'Pas commandé', run: () => g.msg(`Ce client n’a pas commandé : ${it.name.toLowerCase()}.`) };
+        return { text: `Remettre : ${it.name}`, run: () => { svc.giveSide(c, it); this.setItem(null); } };
+      }
+      if (t?.tag?.type === 'extra' && t.tag.side.id === it.id) return { text: `Remettre : ${it.name}`, run: () => { g.inv.add(it.id, 1); this.setItem(null); } };
+      if (t?.tag?.type === 'poubelle') return { text: `Jeter : ${it.name}`, run: () => this.setItem(null) };
+      return null;
+    }
     if (it) {
       if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
         return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local) && --this.count <= 0) this.setItem(null); } };
@@ -132,7 +144,7 @@ export class Hands {
           : { text: 'Ouvrir le pain', run: () => g.openLoaf(t.ent) };
       }
       if (h.kind === 'sauce' && t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
-        return { text: `Presser : ${h.sauce.name}`, pour: true, run: () => this.pourAt(t) };
+        return { text: `${h.sauce.shaker ? 'Saupoudrer' : 'Presser'} : ${h.sauce.name}`, pour: true, run: () => this.pourAt(t) };
       if (h.kind === 'sandwich') {
         const s = h.sandwich, svc = g.service;
         if (t?.customer) {
@@ -154,6 +166,13 @@ export class Hands {
         }
       }
       const board = t?.tag?.type === 'planche' || t?.onBoard;
+      // caisse d'accompagnements : elle se vide à son poste (biscuits, croustilles ou verres)
+      if (h.kind === 'caisse' && h.food.isExtra) {
+        if (t?.tag?.type === 'extra') return t.tag.side.id === h.food.id
+          ? { text: `Ranger : ${h.food.name}`, run: () => { this.letGo(); g.delivery.empty(h); } }
+          : { text: 'Mauvais poste', run: () => g.msg(`Cette caisse va au poste « ${h.food.name} ».`) };
+        if (board || t?.bin) return { text: 'Pas ici', run: () => g.msg(`Cette caisse va au poste « ${h.food.name} », sur le comptoir avant.`) };
+      }
       // pâtons : ils vont au four à pain, pas sur la planche
       if (h.kind === 'caisse' && h.food.isBread) {
         if (t?.tag?.type === 'fourpain') return g.bakery.state !== 'vide'
@@ -202,6 +221,11 @@ export class Hands {
     if (!t) return null;
     if (t.tag?.type === 'poubelle') return null;
     if ((t.tag?.type === 'planche' || t.onBoard) && g.prep.busy) return { text: 'Prends le couteau de chef pour couper', run: () => g.msg('Prends le couteau de chef, puis touche la planche.') };
+    if (t.tag?.type === 'extra') {
+      const def = g.extras.defOf(t.tag.side.id), n = g.inv.get(def.id);
+      if (n <= 0) return { text: `Plus de ${def.plural.toLowerCase()}`, run: () => g.msg(`Rupture : plus de ${def.plural.toLowerCase()}. Commande-en sur la tablette.`) };
+      return { text: `Prendre : ${def.name} (reste ${n})`, run: () => { g.inv.add(def.id, -1); this.setItem(def, 1); } };
+    }
     if (t.tag?.type === 'fourpain') {
       const b = g.bakery;
       if (b.state === 'pret' || b.state === 'brule') return { text: b.state === 'pret' ? 'Sortir la plaque de pains cuits' : 'Sortir la plaque brûlée', run: () => this.grab(b.take(), 0.7) };
@@ -320,7 +344,7 @@ export class Hands {
 
   // Q, clic droit ou pastille « en main » : vider la main.
   release() {
-    if (this.item) this.game.msg(`Remets ${this.item.name.toLowerCase()} dans son bac.`);
+    if (this.item) this.game.msg(this.item.isExtra ? `Remets ${this.item.name.toLowerCase()} à son poste, ou donne-le au client.` : `Remets ${this.item.name.toLowerCase()} dans son bac.`);
     else if (this.held) this.drop();
     this.refresh();
   }
@@ -452,11 +476,13 @@ export class Hands {
     this.labelEl.classList.toggle('on', !!text);
     this.crossEl.classList.toggle('hot', !!text);
     let hint = '';
-    if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
+    if (this.held?.kind === 'sauce') hint = this.held.sauce.shaker ? 'Maintenir sur le sous-marin : saupoudrer · Toucher sa place : ranger' : 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
+    else if (this.held?.kind === 'caisse' && this.held.food.isExtra) hint = `Porte cette caisse au poste « ${this.held.food.name} »`;
     else if (this.held?.kind === 'caisse') hint = this.held.food.isBread ? 'Porte ces pâtons au four à pain et touche le four' : 'Porte la caisse à la planche du comptoir arrière et touche la planche';
     else if (this.held?.kind === 'plaque') hint = this.held.burnt ? 'Pains brûlés : à la poubelle' : 'Touche l’armoire à pain pour ranger les pains';
     else if (this.held?.kind === 'prepare') hint = `Porte ce bac au bac « ${this.held.food.name} » du comptoir avant et touche-le`;
     else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
+    else if (this.item?.isExtra) hint = 'Remets-le au client quand il est à la caisse';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
     if (this.held && !free) hint += ' · Q : lâcher';

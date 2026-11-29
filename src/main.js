@@ -13,7 +13,8 @@ import { stockBins, showBinLevel } from './food.js';
 import { Sandwich } from './sandwich.js';
 import { Oven } from './oven.js';
 import { Service } from './service.js';
-import { prix, BREADS } from './data.js';
+import { prix, BREADS, SIDES } from './data.js';
+import { Extras } from './extras.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
@@ -205,6 +206,8 @@ async function boot() {
   game.CATALOG = { ...game.FOOD };
   for (const bread of BREADS)
     game.CATALOG['pain_' + bread.id] = { id: 'pain_' + bread.id, name: `Pain ${bread.name.toLowerCase()}`, cat: 'pain', caseSize: 6, isBread: true, bread };
+  for (const sd of SIDES) game.CATALOG[sd.id] = { ...sd, name: sd.plural, cat: 'extra', isExtra: true };
+  game.extras = new Extras(game);
   game.oven = new Oven(game, world.oven);
   $('loading').textContent = 'Arrivée des clients…';
   game.people = await loadPeople().catch((err) => {

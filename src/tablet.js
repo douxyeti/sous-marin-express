@@ -3,7 +3,7 @@ import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
 const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5, pain: 3 };
-const GROUPS = [['pain', 'Pains (pâtons à cuire au four à pain)'], ['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
+const GROUPS = [['extra', 'Accompagnements (biscuits, croustilles, verres)'], ['pain', 'Pains (pâtons à cuire au four à pain)'], ['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
 const TARGET = 30; // stock visé par le bouton « quantités conseillées »
 const MAX_CASES = 20; // plafond de caisses par article et par commande
 const LOW = 12; // en dessous, le bac est jugé bas
@@ -51,7 +51,7 @@ export class Tablet {
     return MAX_CASES;
   }
   price(def) {
-    return CASE_PRICE[def.cat];
+    return def.casePrice ?? CASE_PRICE[def.cat];
   }
   total() {
     return Object.entries(this.qty).reduce((n, [id, q]) => n + q * this.price(this.game.CATALOG[id]), 0);
@@ -63,10 +63,10 @@ export class Tablet {
     this.qty = {};
     let budget = this.game.service.cash;
     const low = Object.values(this.game.CATALOG)
-      .filter((d) => this.game.inv.get(d.id) <= (d.isBread ? 3 : LOW))
+      .filter((d) => this.game.inv.get(d.id) <= (d.isExtra ? 4 : d.isBread ? 3 : LOW))
       .sort((x, y) => this.game.inv.get(x.id) - this.game.inv.get(y.id));
     for (const def of low) {
-      let q = Math.min(this.maxCases(def.id), Math.ceil(((def.isBread ? 8 : TARGET) - this.game.inv.get(def.id)) / def.caseSize));
+      let q = Math.min(this.maxCases(def.id), Math.ceil(((def.isExtra ? def.caseSize : def.isBread ? 8 : TARGET) - this.game.inv.get(def.id)) / def.caseSize));
       while (q > 0 && q * this.price(def) > budget + 1e-9) q--;
       if (q > 0) {
         this.qty[def.id] = q;
@@ -165,13 +165,13 @@ export class Tablet {
     if (this.tab === 'prix') { this.renderPrices(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {
-      html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${cat === 'pain' ? 6 : CASE_SIZE}</small></h3>`;
+      html += cat === 'extra' ? `<h3>${title}</h3>` : `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${cat === 'pain' ? 6 : CASE_SIZE}</small></h3>`;
       for (const def of Object.values(g.CATALOG).filter((d) => d.cat === cat)) {
         const n = g.inv.get(def.id), q = this.qty[def.id] || 0;
         const cls = n <= 0 ? 'vide' : n <= 8 ? 'bas' : '';
         const arrive = this.pending?.items[def.id] ? ` <i>+${this.pending.items[def.id]} en route</i>` : '';
         html +=
-          `<div class="row"><span class="nom">${def.name}</span><span class="stock ${cls}">${n}${arrive}</span>` +
+          `<div class="row"><span class="nom">${def.name}${def.isExtra ? ` <small>${prix(def.casePrice)} les ${def.caseSize}</small>` : ''}</span><span class="stock ${cls}">${n}${arrive}</span>` +
           `<span class="qte"><button type="button" data-id="${def.id}" data-d="-1" aria-label="Moins">−</button><b>${q}</b>` +
           `<button type="button" data-id="${def.id}" data-d="1" aria-label="Plus">+</button></span>` +
           `<span class="cout">${q ? prix(q * this.price(def)) : ''}</span></div>`;

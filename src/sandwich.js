@@ -206,9 +206,11 @@ export class Sandwich {
     const lx = clamp(local.x, -this.L + 0.008, this.L - 0.008), lz = clamp(local.z, -0.033, 0.033);
     if (Math.hypot(lx - this.lastBlob.x, lz - this.lastBlob.z) < 0.0055) return false;
     this.lastBlob.set(lx, 0, lz);
-    const k = 0.85 + Math.random() * 0.4;
-    _o.position.set(lx, this.heightAt(lx, lz) + 0.0018, lz);
-    _o.scale.set(k, 0.5, k);
+    // salière : grains fins, éparpillés ; bouteille : gouttes épaisses, en filet
+    const k = sauce.shaker ? 0.3 + Math.random() * 0.15 : 0.85 + Math.random() * 0.4;
+    const jx = sauce.shaker ? (Math.random() - 0.5) * 0.02 : 0, jz = sauce.shaker ? (Math.random() - 0.5) * 0.02 : 0;
+    _o.position.set(lx + jx, this.heightAt(lx, lz) + 0.0018, clamp(lz + jz, -0.033, 0.033));
+    _o.scale.set(k, sauce.shaker ? k : 0.5, k);
     _o.rotation.set(0, 0, 0);
     _o.updateMatrix();
     const n = this.sauceMesh.count++;

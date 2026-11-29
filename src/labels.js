@@ -32,7 +32,10 @@ export class BinLabels {
       return this.items[this.items.length - 1];
     };
     // bouteilles de sauce : l'étiquette suit la bouteille, où qu'elle soit posée
-    game.props.bottles.forEach((ent, i) => tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 })); // une sur deux plus haut : les noms ne se chevauchent pas
+    game.props.bottles.forEach((ent, i) => {
+      const it = tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 });
+      if (ent.sauce.shaker) Object.assign(it, { above: false, lift: 0 }); // salières : le nom dessous, pour ne pas croiser ceux des sauces
+    }); // une sur deux plus haut : les noms ne se chevauchent pas
     tag('Poubelle', 'sauce').world.copy(game.world.trash);
     this.boardTag = tag('Planche à découper', 'sauce');
     this.boardTag.world.copy(game.prep.pos).y += 0.2;
@@ -44,6 +47,11 @@ export class BinLabels {
       it.world.set(game.world.cabinet.pos.x + 0.36, s.y + 0.02, game.world.cabinet.pos.z + 0.02);
       it.above = false;
       return Object.assign(it, { shelf: s, last: -1 });
+    });
+    this.sideTags = game.extras.stations.map((st) => {
+      const it = tag(st.side.plural, 'pain');
+      it.world.copy(st.pos);
+      return Object.assign(it, { side: st.side, last: -1 });
     });
     this.ovenTag = tag('Four à pain', 'sauce');
     this.ovenTag.world.copy(game.bakery.pos).y += 0.52;
@@ -80,12 +88,16 @@ export class BinLabels {
       const n = this.game.inv.get('pain_' + it.shelf.bread.id);
       if (n !== it.last) { it.last = n; it.el.textContent = `${it.shelf.bread.short} ${n}`; it.el.classList.toggle('vide', n <= 0); }
     }
+    for (const it of this.sideTags) {
+      const n = this.game.inv.get(it.side.id);
+      if (n !== it.last) { it.last = n; it.el.textContent = `${it.side.plural} ${n}`; it.el.classList.toggle('vide', n <= 0); }
+    }
     const bs = this.game.bakery.status();
     if (this.ovenTag.el.textContent !== bs) this.ovenTag.el.textContent = bs;
     const st = this.game.prep.status();
     if (this.boardTag.el.textContent !== st) this.boardTag.el.textContent = st;
     for (const it of this.items) {
-      if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
+      if (it.ent) it.world.copy(it.ent.mesh.position).y += it.ent.sauce.shaker ? -0.05 : 0.135;
       if (it.bin) {
         const n = this.game.inv.get(it.bin.item.id);
         if (n !== it.last) {

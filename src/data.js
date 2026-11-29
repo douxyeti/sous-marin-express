@@ -73,4 +73,19 @@ export const VEG_PORTION = {
 };
 export const SAUCE_MIN = 10; // gouttes minimum pour un 6 pouces
 
+// Assaisonnements en salière : ils se secouent sur le sous-marin comme on presse une sauce.
+export const CONDIMENTS = [
+  { id: 'sel', name: 'Sel', color: 0xf4f4f0, shaker: true },
+  { id: 'poivre', name: 'Poivre', color: 0x2a2622, shaker: true },
+  { id: 'origan', name: 'Origan', color: 0x5f7a34, shaker: true },
+  { id: 'parmesan', name: 'Parmesan', color: 0xf1e2a8, shaker: true },
+];
+
+// Accompagnements : vendus à part, remis au client à la caisse.
+export const SIDES = [
+  { id: 'x_biscuits', key: 'biscuits', name: 'Biscuit', plural: 'Biscuits', price: 1.29, caseSize: 12, casePrice: 4, start: 12 },
+  { id: 'x_chips', key: 'chips', name: 'Croustilles', plural: 'Croustilles', price: 1.79, caseSize: 12, casePrice: 6, start: 12 },
+  { id: 'x_verres', key: 'verres', name: 'Verre de boisson', plural: 'Verres à boisson', price: 2.29, caseSize: 25, casePrice: 2.5, start: 25 },
+];
+
 export const prix =(n) => n.toFixed(2).replace('.', ',') + ' $';

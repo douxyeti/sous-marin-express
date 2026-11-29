@@ -33,7 +33,7 @@ export class Delivery {
     g.font = '900 30px "Arial Black", Impact, sans-serif';
     g.fillText(def.name.toUpperCase(), 128, 42, 240);
     g.font = '700 24px "Segoe UI", Arial, sans-serif';
-    g.fillText(def.isBread ? `${def.caseSize} pâtons crus` : `${def.caseSize} morceaux`, 128, 142);
+    g.fillText(def.isBread ? `${def.caseSize} pâtons crus` : def.isExtra ? `${def.caseSize} unités` : `${def.caseSize} morceaux`, 128, 142);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 });
