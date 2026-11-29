@@ -2,11 +2,9 @@
 // (prendre, poser une garniture, couper le pain, presser une sauce, enfourner, emballer…).
 import * as THREE from 'three';
 import { makePiece } from './food.js';
-import { COUNTER_TOP } from './world.js';
 
 const REACH = 2.3;
 const DOWN = { x: 0, y: -1, z: 0 };
-const BIN_Y = COUNTER_TOP + 0.004;
 
 export class Hands {
   constructor(game) {
@@ -34,6 +32,8 @@ export class Hands {
     this._qx = new THREE.Quaternion();
     this._up = new THREE.Vector3(0, 1, 0);
     this._right = new THREE.Vector3(1, 0, 0);
+    this._lr = new THREE.Ray();
+    this._inv = new THREE.Matrix4();
     this.physics.beforeStep = () => this.drive();
     addEventListener('wheel', (e) => {
       if (this.held) this.dist = Math.max(0.4, Math.min(1.15, this.dist - Math.sign(e.deltaY) * 0.06));
@@ -58,12 +58,13 @@ export class Hands {
     const hit = this.physics.raycast(r.origin, r.direction, REACH, this.held);
     let best = hit ? { toi: hit.toi, ent: hit.ent, tag: hit.tag, point: hit.point } : null;
 
-    // un bac : le rayon traverse le plan du dessus des bacs à l'intérieur d'un bac plein
-    if (r.direction.y < -0.05) {
-      const t = (BIN_Y - r.origin.y) / r.direction.y;
+    // un bac : le rayon, ramené dans le repère incliné des bacs, traverse le plan de leur dessus
+    const lr = this._lr.copy(r).applyMatrix4(this._inv.copy(this.game.world.binGroup.matrixWorld).invert());
+    if (lr.direction.y < -0.05) {
+      const t = (0.002 - lr.origin.y) / lr.direction.y;
       if (t > 0 && t < REACH && (!best || t <= best.toi + 0.02)) {
-        const x = r.origin.x + r.direction.x * t, z = r.origin.z + r.direction.z * t;
-        const bin = this.game.world.bins.find((b) => b.item && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
+        const x = lr.origin.x + lr.direction.x * t, z = lr.origin.z + lr.direction.z * t;
+        const bin = this.game.world.bins.find((b) => b.item && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.lz) < b.d / 2);
         if (bin) best = { toi: t, bin };
       }
     }

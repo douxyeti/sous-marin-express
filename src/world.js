@@ -6,7 +6,8 @@ import { loafGeometry } from './props.js';
 
 export const COUNTER_TOP = 0.92;
 // Zone où l'employé peut marcher (allée entre les deux comptoirs).
-export const WALK = { x0: -3.25, x1: 3.3, z0: -2.72, z1: -1.66 };
+export const WALK = { x0: -3.25, x1: 3.3, z0: -2.72, z1: -2.03 };
+export const BIN_TILT = 0.2; // inclinaison des bacs vers l'employé (radians)
 
 // Boîte dont les UV suivent les dimensions réelles : 1 unité de texture = `tex` mètres.
 function boxGeo(w, h, d, tex) {
@@ -138,17 +139,18 @@ export function buildWorld({ scene, physics, T, quality }) {
   // COMPTOIR DE SERVICE (avant)
   // =====================================================================
   const CT = COUNTER_TOP;
-  box(7.2, 0.1, 0.7, M.black, 0, 0.05, -0.9, { cast: false });
-  box(7.2, 0.78, 0.8, M.steel, 0, 0.49, -0.92, { tex: 0.7 });
-  physics.staticBox(0, 0.44, -0.925, 3.6, 0.44, 0.425);
+  box(7.2, 0.1, 1.12, M.black, 0, 0.05, -1.09, { cast: false });
+  // comptoir profond : la planche de travail fait 74 cm, deux fois plus qu'avant
+  box(7.2, 0.78, 1.22, M.steel, 0, 0.49, -1.11, { tex: 0.7 });
+  physics.staticBox(0, 0.44, -1.115, 3.6, 0.44, 0.615);
   box(7.24, 0.8, 0.025, M.wood, 0, 0.49, -0.507, { tex: 1 });
   box(7.3, 0.035, 0.15, M.quartz, 0, CT - 0.0175, -0.46, { solid: true });
   // joints des portes sous le comptoir, côté employé
-  for (let i = 0; i <= 8; i++) box(0.006, 0.7, 0.004, M.black, -3.6 + i * 0.9, 0.5, -1.321, { cast: false });
-  for (let i = 0; i < 8; i++) box(0.16, 0.014, 0.02, M.chrome, -3.15 + i * 0.9, 0.78, -1.332, { cast: false });
+  for (let i = 0; i <= 8; i++) box(0.006, 0.7, 0.004, M.black, -3.6 + i * 0.9, 0.5, -1.721, { cast: false });
+  for (let i = 0; i < 8; i++) box(0.16, 0.014, 0.02, M.chrome, -3.15 + i * 0.9, 0.78, -1.732, { cast: false });
 
   // planche de travail continue (là où glisse le sous-marin)
-  box(7.2, 0.04, 0.37, M.board, 0, CT - 0.02, -1.165, { tex: 1, solid: true });
+  box(7.2, 0.04, 0.74, M.board, 0, CT - 0.02, -1.35, { tex: 1, solid: true });
 
   // dessus inox hors des puits réfrigérés
   const plate = (x0, x1) => box(x1 - x0, 0.04, 0.5, M.steel, (x0 + x1) / 2, CT - 0.02, -0.74, { tex: 0.7, solid: true });
@@ -156,7 +158,7 @@ export function buildWorld({ scene, physics, T, quality }) {
   plate(-0.915, -0.735);
   plate(0.825, 3.6);
 
-  // puits réfrigérés et bacs
+  // puits réfrigérés : bacs inclinés vers l'employé (l'arrière est relevé)
   const BW = 0.176, BD = 0.2, BH = 0.09, t = 0.003;
   const binGeo = mergeGeometries([
     new THREE.BoxGeometry(BW, t, BD).translate(0, -BH, 0),
@@ -173,25 +175,35 @@ export function buildWorld({ scene, physics, T, quality }) {
     { id: 'froid1', x0: -2.285, x1: -0.915, cols: 7, first: -2.17 },
     { id: 'froid2', x0: -0.735, x1: 0.825, cols: 8, first: -0.62 },
   ];
+  // Tout le contenu des puits vit dans ce groupe incliné ; les bacs sont repérés en coordonnées locales.
+  const tilt = new THREE.Group();
+  tilt.position.set(0, CT + 0.002, -0.985);
+  tilt.rotation.x = -BIN_TILT;
+  scene.add(tilt);
+  tilt.updateMatrixWorld(true);
+  out.binGroup = tilt;
   const binCount = wells.reduce((n, w) => n + w.cols * 2, 0);
   const binMesh = new THREE.InstancedMesh(binGeo, M.steel, binCount);
   binMesh.castShadow = binMesh.receiveShadow = true;
-  scene.add(binMesh);
+  tilt.add(binMesh);
   const tmp = new THREE.Object3D();
   let bi = 0;
   for (const w of wells) {
     const cx = (w.x0 + w.x1) / 2, wd = w.x1 - w.x0;
-    box(wd, 0.02, 0.48, M.steelDark, cx, 0.79, -0.74, { cast: false });
-    physics.staticBox(cx, 0.82, -0.74, wd / 2, 0.015, 0.24);
-    box(wd, 0.045, 0.016, M.steel, cx, CT - 0.02, -0.982, { solid: true });
-    box(wd, 0.045, 0.016, M.steel, cx, CT - 0.02, -0.522, { solid: true });
+    // caisson sous les bacs : cache le vide créé par l'inclinaison
+    box(wd, 0.2, 0.47, M.steelDark, cx, -BH - 0.1, 0.235, { parent: tilt, cast: false });
+    box(wd, 0.02, 0.016, M.steel, cx, 0, 0.004, { parent: tilt });
+    box(wd, 0.02, 0.016, M.steel, cx, 0, 0.466, { parent: tilt });
+    // collision : un plan incliné au niveau du dessus des bacs
+    const c = new THREE.Vector3(cx, -0.03, 0.235).applyMatrix4(tilt.matrixWorld);
+    physics.staticBox(c.x, c.y, c.z, wd / 2, 0.03, 0.24, -BIN_TILT);
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < w.cols; col++) {
-        const x = w.first + col * 0.19, z = -0.855 + row * 0.215;
-        tmp.position.set(x, CT + 0.004, z);
+        const x = w.first + col * 0.19, lz = 0.13 + row * 0.215;
+        tmp.position.set(x, 0.002, lz);
         tmp.updateMatrix();
         binMesh.setMatrixAt(bi, tmp.matrix);
-        out.bins.push({ index: bi, well: w.id, row, col, x, z, floorY: CT + 0.004 - BH, w: BW, d: BD, depth: BH, item: null });
+        out.bins.push({ index: bi, well: w.id, row, col, x, lz, topY: 0.002, floorY: 0.002 - BH, w: BW, d: BD, depth: BH, item: null });
         bi++;
       }
     }
@@ -371,7 +383,7 @@ export function buildWorld({ scene, physics, T, quality }) {
   add(new THREE.PlaneGeometry(2.8, 0.933), lit(T.sign), 0, 2.47, RZ0 + 0.067, { cast: false, recv: false });
 
   // tapis antifatigue dans l'allée
-  box(6.4, 0.012, 0.98, M.rubber, -0.1, 0.006, -2.18, { cast: false });
+  box(6.4, 0.012, 0.74, M.rubber, -0.1, 0.006, -2.37, { cast: false });
 
   // =====================================================================
   // SALLE À MANGER

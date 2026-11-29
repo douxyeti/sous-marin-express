@@ -134,7 +134,7 @@ export function makePiece(def, mat = def.mat) {
 }
 
 // Remplit chaque bac d'un tas de morceaux et note quel ingrédient il contient.
-export function stockBins(scene, bins) {
+export function stockBins(group, bins) {
   const FOOD = defs();
   const tmp = new THREE.Object3D();
   for (const bin of bins) {
@@ -146,12 +146,12 @@ export function stockBins(scene, bins) {
     const r = rng(100 + bin.index);
     const sx = Math.max(0.004, bin.w / 2 - def.r - 0.006), sz = Math.max(0.004, bin.d / 2 - def.r - 0.006);
     for (let i = 0; i < def.n; i++) {
-      tmp.position.set(bin.x + (r() * 2 - 1) * sx, bin.floorY + 0.012 + (i / def.n) * 0.062, bin.z + (r() * 2 - 1) * sz);
+      tmp.position.set(bin.x + (r() * 2 - 1) * sx, bin.floorY + 0.012 + (i / def.n) * 0.062, bin.lz + (r() * 2 - 1) * sz);
       tmp.rotation.set((r() - 0.5) * 0.7, r() * 6.3, (r() - 0.5) * 0.7);
       tmp.updateMatrix();
       im.setMatrixAt(i, tmp.matrix);
     }
-    scene.add(im);
+    group.add(im);
   }
   return FOOD;
 }

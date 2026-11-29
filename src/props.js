@@ -105,7 +105,7 @@ export function spawnProps({ scene, physics, T }) {
     m.castShadow = m.receiveShadow = true;
     knife.add(m);
   }
-  knife.position.set(-2.5, 0.94, -1.17);
+  knife.position.set(-2.5, 0.94, -1.4);
   knife.rotation.x = Math.PI / 2;
   scene.add(knife);
   out.knife = physics.addBody(

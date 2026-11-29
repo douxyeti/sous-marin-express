@@ -8,7 +8,7 @@ export class Player {
     this.cam = camera;
     this.canvas = canvas;
     this.bounds = bounds;
-    this.pos = new THREE.Vector3(-1.5, 0, -2.25);
+    this.pos = new THREE.Vector3(-1.5, 0, -2.4);
     this.vel = new THREE.Vector3();
     this.yaw = Math.PI; // face au comptoir et aux clients
     this.pitch = -0.2;
@@ -73,7 +73,7 @@ export class Player {
         const capture = !!this.onPress?.(nx, ny);
         Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now(), capture });
       } else return;
-      c.setPointerCapture?.(e.pointerId);
+      try { c.setPointerCapture?.(e.pointerId); } catch { /* pointeur déjà relâché */ }
     });
     c.addEventListener('pointermove', (e) => {
       if (e.pointerId === this.stick.id) {

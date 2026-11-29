@@ -156,7 +156,7 @@ async function boot() {
       return [-1, 1].map((k) => props.makeLoaf(ent.bread, LOAF_LEN / 2, pos.clone().addScaledVector(dir, k * 0.08), q));
     },
   };
-  game.FOOD = stockBins(scene, world.bins);
+  game.FOOD = stockBins(world.binGroup, world.bins);
   game.oven = new Oven(game, world.oven);
   game.service = new Service(game);
   const hands = (game.hands = new Hands(game));
