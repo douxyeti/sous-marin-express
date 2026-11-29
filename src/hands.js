@@ -1,0 +1,298 @@
+// Les mains : viser, puis faire le bon geste selon ce qu'on tient et ce qu'on vise
+// (prendre, poser une garniture, couper le pain, presser une sauce, enfourner, emballer…).
+import * as THREE from 'three';
+import { makePiece } from './food.js';
+import { COUNTER_TOP } from './world.js';
+
+const REACH = 2.3;
+const DOWN = { x: 0, y: -1, z: 0 };
+const BIN_Y = COUNTER_TOP + 0.004;
+
+export class Hands {
+  constructor(game) {
+    this.game = game;
+    this.cam = game.camera;
+    this.physics = game.physics;
+    this.player = game.player;
+    this.held = null; // objet physique tenu
+    this.item = null; // garniture entre les doigts
+    this.itemMesh = null;
+    this.dist = 0.6;
+    this.act = null; // geste possible sur ce qu'on vise
+    this.pouring = false;
+    this.pourPoint = new THREE.Vector3();
+    this.frame = 0;
+    this.ray = new THREE.Raycaster();
+    this.ray.far = REACH;
+    this.labelEl = document.getElementById('label');
+    this.crossEl = document.getElementById('crosshair');
+    this.hintEl = document.getElementById('hint');
+    this.handEl = document.getElementById('hand');
+    this._v = new THREE.Vector3();
+    this._q = new THREE.Quaternion();
+    this._qt = new THREE.Quaternion();
+    this._qx = new THREE.Quaternion();
+    this._up = new THREE.Vector3(0, 1, 0);
+    this._right = new THREE.Vector3(1, 0, 0);
+    this.physics.beforeStep = () => this.drive();
+    addEventListener('wheel', (e) => {
+      if (this.held) this.dist = Math.max(0.4, Math.min(1.15, this.dist - Math.sign(e.deltaY) * 0.06));
+    }, { passive: true });
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyQ') this.release();
+    });
+    game.canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2) this.release();
+    });
+    this.handEl.addEventListener('click', () => this.release());
+  }
+
+  aim(ndcX, ndcY) {
+    this.ray.setFromCamera({ x: ndcX, y: ndcY }, this.cam);
+    return this.ray.ray;
+  }
+
+  // ----- qu'est-ce qu'on vise ? -----
+  pick(ndcX, ndcY) {
+    const r = this.aim(ndcX, ndcY);
+    const hit = this.physics.raycast(r.origin, r.direction, REACH, this.held);
+    let best = hit ? { toi: hit.toi, ent: hit.ent, tag: hit.tag, point: hit.point } : null;
+
+    // un bac : le rayon traverse le plan du dessus des bacs à l'intérieur d'un bac plein
+    if (r.direction.y < -0.05) {
+      const t = (BIN_Y - r.origin.y) / r.direction.y;
+      if (t > 0 && t < REACH && (!best || t <= best.toi + 0.02)) {
+        const x = r.origin.x + r.direction.x * t, z = r.origin.z + r.direction.z * t;
+        const bin = this.game.world.bins.find((b) => b.item && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
+        if (bin) best = { toi: t, bin };
+      }
+    }
+
+    // maillages précis : sous-marins (garnitures comprises) et porte du four
+    const list = this.game.clickables(this.held);
+    const hits = list.length ? this.ray.intersectObjects(list, true) : [];
+    if (hits.length && (!best || hits[0].distance <= best.toi + 0.04)) {
+      let o = hits[0].object, lid = false, owner = null;
+      while (o && !owner) {
+        if (o.userData.part === 'lid') lid = true;
+        owner = o.userData.owner || null;
+        o = o.parent;
+      }
+      if (owner?.sandwich) {
+        const s = owner.sandwich;
+        best = { toi: hits[0].distance, sandwich: s, ent: s.ent, lid, world: hits[0].point.clone(), local: s.group.worldToLocal(hits[0].point.clone()) };
+      } else if (owner?.door) best = { toi: hits[0].distance, door: owner.door };
+      else if (owner?.customer) best = { toi: hits[0].distance, customer: owner.customer };
+    }
+    return best;
+  }
+
+  // ----- quel geste, selon la main et la cible ? -----
+  resolve(t) {
+    const g = this.game, h = this.held, it = this.item, oven = g.oven;
+    if (it) {
+      if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
+        return { text: `Poser : ${it.name}`, run: () => t.sandwich.place(it, t.local) };
+      if (t?.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item) };
+      return null;
+    }
+    if (h) {
+      if (h.kind === 'couteau' && t?.ent?.kind === 'pain') {
+        const lx = t.ent.mesh.worldToLocal(new THREE.Vector3(t.point.x, t.point.y, t.point.z)).x;
+        return t.ent.len > 0.2 && Math.abs(lx) < 0.04
+          ? { text: 'Couper en deux (2 × 6 pouces)', run: () => g.halveLoaf(t.ent) }
+          : { text: 'Ouvrir le pain', run: () => g.openLoaf(t.ent) };
+      }
+      if (h.kind === 'sauce' && t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
+        return { text: `Presser : ${h.sauce.name}`, pour: true, run: () => this.pourAt(t) };
+      if (h.kind === 'sandwich') {
+        const s = h.sandwich, svc = g.service;
+        if (t?.customer) {
+          if (!svc.canServe(t.customer)) return { text: 'Ce client attend son tour', run: () => g.msg('Ce client attend son tour.') };
+          if (!s.wrapped) return { text: 'Servir', run: () => g.msg('Emballe le sous-marin avant de le servir.') };
+          return { text: 'Servir le client', run: () => { this.letGo(); svc.serve(t.customer, s); } };
+        }
+        if (t?.tag?.type === 'four' || t?.door) {
+          if (s.wrapped) return { text: 'Déjà emballé', run: () => g.msg('Un sous-marin emballé ne va pas au four.') };
+          if (!oven.open) return { text: 'Ouvrir le four', run: () => oven.toggle() };
+          if (oven.sandwich) return { text: 'Four occupé', run: () => g.msg('Le four est déjà occupé.') };
+          return { text: 'Mettre au four', run: () => { this.letGo(); oven.insert(s); } };
+        }
+        if (t?.tag?.type === 'papier') {
+          if (s.wrapped) return null;
+          return s.open
+            ? { text: 'Emballer', run: () => g.msg('Ferme le sous-marin avant de l’emballer.') }
+            : { text: 'Emballer', run: () => s.wrap() };
+        }
+      }
+      return { text: '', run: () => this.drop() };
+    }
+    if (!t) return null;
+    if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
+    if (t.customer) return null;
+    if (t.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item) };
+    if (t.door) return { text: oven.open ? 'Fermer le four' : 'Ouvrir le four', run: () => oven.toggle() };
+    if (t.tag?.type === 'four') {
+      if (oven.open && oven.sandwich) return { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) };
+      return { text: oven.open ? 'Fermer le four' : 'Ouvrir le four', run: () => oven.toggle() };
+    }
+    if (t.sandwich) {
+      const s = t.sandwich;
+      if (oven.holds(s)) return oven.open ? { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) } : null;
+      if (s.open && t.lid) return { text: 'Fermer le sous-marin', run: () => s.toggleLid() };
+      return { text: `Prendre : ${s.ent.label}`, run: () => this.grab(s.ent, t.toi) };
+    }
+    if (t.ent) return { text: `Prendre : ${t.ent.label}`, run: () => this.grab(t.ent, t.toi) };
+    return null;
+  }
+
+  // Clic ou toucher bref.
+  tap(ndcX, ndcY) {
+    this.resolve(this.pick(ndcX, ndcY))?.run();
+    this.refresh();
+  }
+
+  // Appui maintenu : presser une bouteille au-dessus d'un sous-marin. Retourne vrai si le geste est capté.
+  press(ndcX, ndcY) {
+    if (this.held?.kind !== 'sauce') return false;
+    const t = this.pick(ndcX, ndcY);
+    if (!this.resolve(t)?.pour) return false;
+    this.pouring = true;
+    this.pourAt(t);
+    return true;
+  }
+  dragTo(ndcX, ndcY) {
+    if (!this.pouring) return;
+    const t = this.pick(ndcX, ndcY);
+    if (this.resolve(t)?.pour) this.pourAt(t);
+  }
+  releasePress() {
+    this.pouring = false;
+  }
+  pourAt(t) {
+    this.pourPoint.copy(t.world);
+    t.sandwich.squirt(this.held.sauce, t.local);
+  }
+
+  // ----- garniture entre les doigts -----
+  setItem(def) {
+    if (this.itemMesh) this.itemMesh.removeFromParent();
+    this.item = def;
+    this.itemMesh = null;
+    if (def) {
+      this.game.sound?.play('prend');
+      const m = (this.itemMesh = makePiece(def));
+      m.castShadow = false;
+      m.position.set(0.17, -0.13, -0.36);
+      m.rotation.set(0.5, 0.3, 0.1);
+      this.cam.add(m);
+    }
+  }
+
+  // Q, clic droit ou pastille « en main » : vider la main.
+  release() {
+    if (this.item) this.setItem(null);
+    else if (this.held) this.drop();
+    this.refresh();
+  }
+
+  grab(ent, toi = 0.6) {
+    this.held = ent;
+    this.dist = Math.max(0.5, Math.min(0.95, toi));
+    ent.body.setGravityScale(0, true);
+    ent.body.wakeUp();
+    this.game.sound?.play('prend');
+  }
+
+  letGo() {
+    const e = this.held;
+    this.held = null;
+    this.pouring = false;
+    if (e && !e.dead) e.body.setGravityScale(1, true);
+    return e;
+  }
+
+  drop() {
+    const e = this.letGo();
+    if (!e || e.dead) return;
+    this.game.sound?.play('depose');
+    const v = e.body.linvel();
+    const sp = Math.hypot(v.x, v.y, v.z), max = 3.5;
+    if (sp > max) e.body.setLinvel({ x: (v.x * max) / sp, y: (v.y * max) / sp, z: (v.z * max) / sp }, true);
+  }
+
+  // Appelé à chaque pas physique : ramène l'objet tenu devant les yeux, sans traverser le décor.
+  drive() {
+    const e = this.held;
+    if (!e) return;
+    if (e.dead) { this.held = null; return; }
+    const r = this.aim(0, -0.12);
+    const rad = e.rad ?? 0.05, hh = e.hh ?? 0.05;
+    let target;
+    if (this.pouring) {
+      // bouteille renversée juste au-dessus du point visé
+      target = this._v.copy(this.pourPoint);
+      target.y += 0.15;
+    } else {
+      let d = this.dist;
+      const front = this.physics.raycast(r.origin, r.direction, d + rad + 0.02, e);
+      if (front) d = Math.max(0.3, front.toi - rad - 0.02);
+      target = this._v.copy(r.origin).addScaledVector(r.direction, d);
+      const below = this.physics.raycast({ x: target.x, y: target.y + 0.3, z: target.z }, DOWN, 0.3 + hh + 0.012, e);
+      if (below) target.y = target.y + 0.3 - below.toi + hh + 0.012;
+    }
+    const p = e.body.translation();
+    let vx = (target.x - p.x) * 20, vy = (target.y - p.y) * 20, vz = (target.z - p.z) * 20;
+    const sp = Math.hypot(vx, vy, vz), max = 9;
+    if (sp > max) { vx *= max / sp; vy *= max / sp; vz *= max / sp; }
+    e.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+
+    // orientation : celle de repos de l'objet, tournée avec le regard (goulot vers le bas quand on presse)
+    this._qt.setFromAxisAngle(this._up, this.player.yaw - Math.PI);
+    if (this.pouring) this._qt.multiply(this._qx.setFromAxisAngle(this._right, Math.PI * 0.88));
+    this._qt.multiply(e.home.q);
+    const c = e.body.rotation();
+    this._q.set(-c.x, -c.y, -c.z, c.w).premultiply(this._qt); // erreur = cible × inverse(actuelle)
+    if (this._q.w < 0) this._q.set(-this._q.x, -this._q.y, -this._q.z, -this._q.w);
+    const sinHalf = Math.hypot(this._q.x, this._q.y, this._q.z);
+    if (sinHalf > 1e-5) {
+      const k = (2 * Math.atan2(sinHalf, this._q.w) * 14) / sinHalf;
+      e.body.setAngvel({ x: this._q.x * k, y: this._q.y * k, z: this._q.z * k }, true);
+    } else e.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  update() {
+    if (this.pouring && this.player.locked) this.dragTo(0, 0);
+    // survol : seulement quand le viseur est au centre (souris verrouillée)
+    if (this.player.locked) {
+      if (++this.frame % 3 === 0) {
+        const a = this.resolve(this.pick(0, 0));
+        if ((a?.text || '') !== (this.act?.text || '')) {
+          this.act = a;
+          this.refresh();
+        }
+      }
+    } else if (this.act) {
+      this.act = null;
+      this.refresh();
+    }
+  }
+
+  refresh() {
+    const free = !this.player.locked;
+    const inHand = this.item ? this.item.name : this.held ? this.held.label : '';
+    this.handEl.textContent = inHand ? `En main : ${inHand}  ✕` : '';
+    this.handEl.classList.toggle('on', !!inHand);
+    const text = this.act?.text || '';
+    this.labelEl.textContent = text;
+    this.labelEl.classList.toggle('on', !!text);
+    this.crossEl.classList.toggle('hot', !!text);
+    let hint = '';
+    if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser la sauce';
+    else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
+    else if (this.item) hint = 'Clic sur le pain : poser un morceau';
+    else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
+    if (inHand && !free) hint += ' · Q : lâcher';
+    this.hintEl.textContent = hint;
+  }
+}

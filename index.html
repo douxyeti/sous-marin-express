@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Sous-Marin Express</title>
+  <meta name="description" content="Simulateur 3D de comptoir à sous-marins.">
+  <meta name="theme-color" content="#1c1a19">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="hud" hidden>
+    <div id="crosshair"></div>
+    <div id="label"></div>
+    <div id="hint"></div>
+    <button id="hand" type="button"></button>
+    <div id="msg"></div>
+    <div id="ticket"></div>
+    <div id="stats"></div>
+    <button id="pause" type="button" aria-label="Pause">❚❚</button>
+    <div id="stick"><div id="knob"></div></div>
+  </div>
+
+  <div id="start">
+    <div class="card">
+      <p class="kicker">Simulateur de comptoir</p>
+      <h1>Sous-Marin <span>Express</span></h1>
+      <div id="summary" hidden></div>
+      <p id="loading">Chargement du restaurant…</p>
+      <button id="play" hidden>Entrer dans le resto</button>
+      <button id="install" hidden>Installer le jeu sur cet appareil</button>
+      <p id="ios-tip" hidden>Sur iPhone ou iPad : bouton Partager, puis « Sur l’écran d’accueil ».</p>
+      <ul class="keys" id="keys-desktop">
+        <li><b>W A S D</b> marcher</li>
+        <li><b>Souris</b> regarder</li>
+        <li><b>Clic</b> prendre / poser</li>
+        <li><b>Q</b> lâcher</li>
+        <li><b>Maintenir</b> presser la sauce</li>
+        <li><b>Échap</b> pause</li>
+      </ul>
+      <ul class="keys" id="keys-touch" hidden>
+        <li><b>Pouce gauche</b> marcher</li>
+        <li><b>Glisser</b> regarder</li>
+        <li><b>Toucher</b> prendre / déposer</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

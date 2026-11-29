@@ -1,0 +1,249 @@
+// Démarrage : moteur de rendu, restaurant, physique, joueur, boucle de jeu.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { makeTextures } from './textures.js';
+import { Physics } from './physics.js';
+import { buildWorld, WALK } from './world.js';
+import { spawnProps, LOAF_LEN } from './props.js';
+import { stockBins } from './food.js';
+import { Sandwich } from './sandwich.js';
+import { Oven } from './oven.js';
+import { Service } from './service.js';
+import { prix } from './data.js';
+import { Sound } from './audio.js';
+import { Player } from './player.js';
+import { Hands } from './hands.js';
+
+const $ = (id) => document.getElementById(id);
+const coarse = matchMedia('(pointer: coarse)').matches;
+const params = new URLSearchParams(location.search);
+const quality = {
+  shadow: coarse ? 1024 : 2048,
+  pixelRatio: Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2),
+  // occlusion ambiante : ombres de contact réalistes, réservée aux écrans d'ordinateur
+  ao: params.has('ao') ? params.get('ao') !== '0' : !coarse,
+};
+
+// Le verre ne doit pas projeter d'occlusion sur ce qu'il y a derrière lui.
+class SolidGTAOPass extends GTAOPass {
+  overrideVisibility() {
+    const cache = this._visibilityCache;
+    this.scene.traverse((o) => {
+      cache.set(o, o.visible);
+      if (o.isPoints || o.isLine || o.material?.transparent) o.visible = false;
+    });
+  }
+}
+
+// ----- installation de la PWA -----
+// Chrome, Edge, Android : le navigateur annonce que le jeu est installable, on offre un bouton.
+let installEvent = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  $('install').hidden = false;
+});
+addEventListener('appinstalled', () => {
+  installEvent = null;
+  $('install').hidden = true;
+});
+$('install').addEventListener('click', async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice.catch(() => {});
+  installEvent = null;
+  $('install').hidden = true;
+});
+// iPhone / iPad : pas d'annonce, l'installation passe par le menu Partager de Safari.
+const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) && !standalone) $('ios-tip').hidden = false;
+
+async function boot() {
+  const canvas = $('scene');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(quality.pixelRatio);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0e0d0c);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.28;
+  pmrem.dispose();
+
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.04, 60);
+
+  let composer = null, aoPass = null;
+  if (quality.ao) {
+    const w = window.innerWidth || 1280, h = window.innerHeight || 720;
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.setPixelRatio(quality.pixelRatio);
+    composer.addPass(new RenderPass(scene, camera));
+    const ao = new SolidGTAOPass(scene, camera, w, h);
+    ao.updateGtaoMaterial({ radius: 0.3, distanceExponent: 1.3, thickness: 1.2, scale: 1.55, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
+    composer.addPass(ao);
+    composer.addPass(new OutputPass());
+    aoPass = ao;
+  }
+
+  const resize = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return; // fenêtre masquée : on garde la dernière taille valide
+    renderer.setSize(w, h, false);
+    composer?.setSize(w, h);
+    camera.aspect = w / h;
+    // écran très large (téléphone couché) : on limite le champ horizontal pour ne pas déformer les bords
+    const maxH = (2 * Math.atan(Math.tan((96 * Math.PI) / 360) / (w / h)) * 180) / Math.PI;
+    camera.fov = w < h ? 84 : Math.min(68, maxH);
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  const physics = await Physics.create();
+  const T = makeTextures(renderer.capabilities.getMaxAnisotropy());
+  const world = buildWorld({ scene, physics, T, quality });
+  const props = spawnProps({ scene, physics, T });
+  const player = new Player(camera, canvas, WALK);
+  scene.add(camera); // la garniture tenue entre les doigts est attachée à la caméra
+
+  // ----- état du jeu partagé entre les mains, le four et les sous-marins -----
+  const msgEl = $('msg');
+  let msgTimer = 0;
+  const game = {
+    scene, camera, canvas, physics, T, world, props, player,
+    sandwiches: [],
+    sound: new Sound(),
+    msg(text) {
+      msgEl.textContent = text;
+      msgEl.classList.add('on');
+      clearTimeout(msgTimer);
+      msgTimer = setTimeout(() => msgEl.classList.remove('on'), 2400);
+    },
+    clickables(held) {
+      const list = [game.oven.door];
+      for (const c of game.service.line) list.push(c.group);
+      for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
+      return list;
+    },
+    // couteau sur un pain : l'ouvrir en deux moitiés prêtes à garnir
+    openLoaf(ent) {
+      const yaw = new THREE.Euler().setFromQuaternion(ent.mesh.quaternion, 'YXZ').y;
+      const pos = ent.mesh.position.clone();
+      pos.y -= 0.004;
+      game.sound.play('coupe');
+      physics.remove(ent);
+      const s = new Sandwich(game, { bread: ent.bread, len: ent.len, pos, yaw });
+      s.ent.home.q.identity();
+      game.sandwiches.push(s);
+      return s;
+    },
+    // couteau au milieu d'un pain de 12 pouces : deux pains de 6 pouces
+    halveLoaf(ent) {
+      const dir = new THREE.Vector3(1, 0, 0).applyQuaternion(ent.mesh.quaternion);
+      const pos = ent.mesh.position.clone(), q = ent.mesh.quaternion.clone();
+      game.sound.play('coupe');
+      physics.remove(ent);
+      return [-1, 1].map((k) => props.makeLoaf(ent.bread, LOAF_LEN / 2, pos.clone().addScaledVector(dir, k * 0.08), q));
+    },
+  };
+  game.FOOD = stockBins(scene, world.bins);
+  game.oven = new Oven(game, world.oven);
+  game.service = new Service(game);
+  const hands = (game.hands = new Hands(game));
+  player.onTap = (x, y) => hands.tap(x, y);
+  player.onPress = (x, y) => hands.press(x, y);
+  player.onDrag = (x, y) => hands.dragTo(x, y);
+  player.onRelease = () => hands.releasePress();
+  player.onStep = () => game.sound.play('pas');
+
+  // ----- accueil / pause -----
+  const start = $('start'), play = $('play'), hud = $('hud');
+  $('keys-desktop').hidden = coarse;
+  $('keys-touch').hidden = !coarse;
+  const summaryEl = $('summary');
+  const enter = () => {
+    start.classList.add('gone');
+    hud.hidden = false;
+    player.enabled = true;
+    summaryEl.hidden = true;
+    game.sound.unlock();
+    if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (!game.service.running) game.service.startDay();
+    if (!coarse) player.requestLock();
+    document.body.classList.toggle('pointer-free', !player.locked);
+  };
+  const pause = () => {
+    player.enabled = false;
+    player.keys.clear();
+    play.textContent = 'Reprendre';
+    start.classList.remove('gone');
+  };
+  play.addEventListener('click', enter);
+  $('pause').addEventListener('click', () => { if (player.enabled) pause(); });
+  play.textContent = game.service.day > 1 ? `Commencer le jour ${game.service.day}` : 'Entrer dans le resto';
+  // fin de journée : bilan sur l'écran de pause
+  game.onDayEnd = (s) => {
+    summaryEl.innerHTML =
+      `<h2>Bilan du jour ${s.jour}</h2><dl>` +
+      `<dt>Clients servis</dt><dd>${s.servis} / ${s.clients}</dd>` +
+      `<dt>Partis sans être servis</dt><dd>${s.partis}</dd>` +
+      `<dt>Note moyenne</dt><dd>${s.noteMoyenne} %</dd>` +
+      `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
+      `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +
+      `<dt>Caisse totale</dt><dd>${prix(s.caisse)}</dd></dl>`;
+    summaryEl.hidden = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    pause();
+    play.textContent = `Commencer le jour ${s.jour + 1}`;
+  };
+  player.onLockChange = (locked) => {
+    document.body.classList.toggle('pointer-free', !locked);
+    hands.refresh();
+    if (!locked && player.enabled && !coarse) pause();
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && player.enabled && !player.locked) pause();
+  });
+  $('loading').hidden = true;
+  play.hidden = false;
+
+  // ----- boucle -----
+  const clock = new THREE.Clock();
+  let frames = 0;
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    player.update(dt);
+    hands.update();
+    props.update(dt);
+    game.oven.update(dt);
+    for (const s of game.sandwiches) s.update(dt);
+    if (player.enabled) game.service.update(dt);
+    physics.step(dt);
+    if (composer) composer.render(dt);
+    else renderer.render(scene, camera);
+    frames++;
+  });
+
+  // accès pour le débogage et les tests automatisés
+  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, enter, pause, quality, composer, aoPass, frames: () => frames };
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+boot().catch((err) => {
+  console.error(err);
+  $('loading').hidden = false;
+  $('loading').textContent = 'Erreur de démarrage : ' + err.message;
+});

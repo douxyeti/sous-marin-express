@@ -1,0 +1,14 @@
+{
+  "name": "sous-marin-express",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulateur 3D de comptoir à sous-marins (PWA)",
+  "scripts": {
+    "start": "node serve.js",
+    "icons": "node tools/make-icons.js"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "three": "^0.170.0"
+  }
+}

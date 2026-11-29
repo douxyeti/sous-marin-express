@@ -1,0 +1,408 @@
+// Le service : clients qui entrent, commandes, patience, note, caisse, journée et sauvegarde.
+import * as THREE from 'three';
+import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
+
+const SAVE_KEY = 'sous-marin-express.v1';
+const LANE = 0.9; // couloir de la salle, parallèle au comptoir
+const COUNTER_Z = 0.22; // où se tient le client servi
+const DOOR = { x: 2.97, z: 4.7 };
+const QUEUE = [{ x: -3.0, z: 0.95 }, { x: -3.0, z: 1.6 }];
+const REGISTER_X = 2.72;
+const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone' };
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+
+// ---------- personnage ----------
+const SKIN = [0xf1c9a5, 0xe0ac7e, 0xc68d5e, 0x9a6a44, 0x6e4a30];
+const SHIRT = [0x2f5d8a, 0x8a2f3a, 0x3d7a4f, 0xd9a02c, 0x5a4a8a, 0xe8e4da, 0x2b2b2e, 0xc2562b];
+const HAIR = [0x1c1410, 0x3a2416, 0x6b4423, 0xb08a4a, 0x8a8a8a, 0x5a1e12];
+
+function makeFigure() {
+  const g = new THREE.Group();
+  const M = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+  const skin = M(pickOne(SKIN), 0.6), shirt = M(pickOne(SHIRT)), pants = M(pickOne([0x26303f, 0x1b1b1d, 0x4a4338, 0x30405a]));
+  const add = (geo, mat, x, y, z, parent = g) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const limbs = [];
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(sx * 0.09, 0.82, 0);
+    g.add(hip);
+    add(new THREE.CapsuleGeometry(0.072, 0.62, 4, 10), pants, 0, -0.4, 0, hip);
+    add(new THREE.BoxGeometry(0.1, 0.06, 0.22), M(0x1a1a1a), 0, -0.79, 0.04, hip);
+    const sh = new THREE.Group();
+    sh.position.set(sx * 0.2, 1.36, 0);
+    g.add(sh);
+    add(new THREE.CapsuleGeometry(0.048, 0.5, 4, 8), shirt, 0, -0.27, 0, sh);
+    add(new THREE.SphereGeometry(0.05, 10, 8), skin, 0, -0.58, 0, sh);
+    limbs.push({ hip, sh, sx });
+  }
+  const torso = add(new THREE.CapsuleGeometry(0.15, 0.38, 6, 14), shirt, 0, 1.13, 0);
+  torso.scale.z = 0.66;
+  add(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 10), skin, 0, 1.45, 0);
+  add(new THREE.SphereGeometry(0.108, 18, 14), skin, 0, 1.59, 0).scale.set(0.92, 1.08, 1);
+  add(new THREE.SphereGeometry(0.115, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), M(pickOne(HAIR), 0.9), 0, 1.6, -0.012).scale.set(0.95, 1.1, 1.03);
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.012, 8, 6), M(0x15110f, 0.3), sx * 0.038, 1.6, 0.097);
+  g.scale.setScalar(0.95 + Math.random() * 0.1);
+  g.userData.limbs = limbs;
+  return g;
+}
+
+// ---------- commande ----------
+function makeOrder(day) {
+  const item = pickOne(MENU);
+  const size = Math.random() < 0.7 ? 6 : 12, k = size / 6;
+  const bread = pickOne(BREADS);
+  const cheeseName = Math.random() < 0.85 ? pickOne(FROMAGES) : null;
+  const toasted = Math.random() < (item.grille ? 0.9 : 0.35);
+  const vegIds = Object.keys(VEG_PORTION).sort(() => Math.random() - 0.5);
+  const nVeg = item.id === 'jardinier' ? 5 : Math.min(5, 2 + Math.floor(Math.random() * 2) + (day > 2 ? 1 : 0));
+  const sauces = [...SAUCES].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.15 ? 0 : Math.random() < 0.8 ? 1 : 2);
+  const needs = {};
+  for (const [id, n] of Object.entries(RECIPES[item.id])) needs[id] = n * k;
+  if (cheeseName) needs[CHEESE_ID[cheeseName]] = CHEESE_PORTION * k;
+  for (const id of vegIds.slice(0, nVeg)) needs[id] = VEG_PORTION[id] * k;
+  return { item, size, bread, toasted, needs, sauces, sauceMin: SAUCE_MIN * k, price: size === 6 ? item.p6 : item.p12 };
+}
+
+// Note sur 100 et liste de ce qui cloche.
+export function evaluate(order, sum, names) {
+  const notes = [];
+  let score = 0;
+  if (sum.pain === order.bread.id) score += 10; else notes.push('Mauvais pain');
+  if (sum.taille === order.size) score += 10; else notes.push('Mauvaise taille');
+  // garnitures demandées : 50 points
+  const ids = Object.keys(order.needs);
+  let fill = 0;
+  for (const id of ids) {
+    const have = sum.morceaux[id] || 0, need = order.needs[id];
+    let r = Math.min(1, have / need);
+    if (have > need * 1.6) { r = 0.7; notes.push(`Trop de ${names[id].toLowerCase()}`); }
+    else if (have === 0) notes.push(`Il manque : ${names[id].toLowerCase()}`);
+    else if (have < need * 0.75) notes.push(`Pas assez de ${names[id].toLowerCase()}`);
+    fill += r;
+  }
+  score += ids.length ? (50 * fill) / ids.length : 50;
+  // garnitures non demandées : −4 chacune
+  const extras = Object.keys(sum.morceaux).filter((id) => !(id in order.needs));
+  for (const id of extras.slice(0, 5)) notes.push(`Non demandé : ${names[id].toLowerCase()}`);
+  score -= Math.min(20, extras.length * 4);
+  // grillage : 15 points
+  const t = sum.grillage;
+  if (order.toasted) {
+    if (t >= 0.75 && t <= 1.2) score += 15;
+    else if (t > 1.5) notes.push('Brûlé');
+    else if (t > 1.2) { score += 7; notes.push('Trop grillé'); }
+    else if (t >= 0.3) { score += 8; notes.push('Pas assez grillé'); }
+    else notes.push('Pas grillé');
+  } else if (t < 0.15) score += 15;
+  else { score += t > 1.2 ? 0 : 6; notes.push('Grillé sans le demander'); }
+  // sauces : 15 points
+  const wanted = order.sauces.map((s) => s.id);
+  let sOk = 0;
+  for (const s of order.sauces) {
+    const n = sum.sauces[s.id] || 0;
+    if (n >= order.sauceMin) sOk += 1;
+    else if (n > 0) { sOk += 0.5; notes.push(`Pas assez de sauce ${s.name.toLowerCase()}`); }
+    else notes.push(`Il manque la sauce ${s.name.toLowerCase()}`);
+  }
+  score += wanted.length ? (15 * sOk) / wanted.length : 15;
+  const wrong = Object.keys(sum.sauces).filter((id) => !wanted.includes(id));
+  if (wrong.length) { score -= Math.min(10, wrong.length * 5); notes.push('Sauce non demandée'); }
+  return { score: Math.max(0, Math.min(100, Math.round(score))), notes };
+}
+
+export class Service {
+  constructor(game) {
+    this.game = game;
+    this.line = []; // clients présents, le premier est servi
+    this.leaving = [];
+    this.running = false;
+    this.names = Object.fromEntries(Object.values(game.FOOD).map((f) => [f.id, f.name]));
+    const save = this.load();
+    this.day = save.day || 1;
+    this.cash = save.cash || 0;
+    this.best = save.best || 0;
+    this.ticketEl = document.getElementById('ticket');
+    this.statsEl = document.getElementById('stats');
+    // écran de caisse vivant
+    this.posCanvas = document.createElement('canvas');
+    this.posCanvas.width = 512;
+    this.posCanvas.height = 340;
+    this.posTex = new THREE.CanvasTexture(this.posCanvas);
+    this.posTex.colorSpace = THREE.SRGBColorSpace;
+    const m = game.world.pos.screen.material;
+    m.map = m.emissiveMap = this.posTex;
+    m.needsUpdate = true;
+    this.posShown = '';
+    this.drawPos();
+  }
+
+  load() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
+  }
+  save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best })); } catch { /* stockage indisponible */ }
+  }
+
+  startDay() {
+    this.total = Math.min(10, 4 + this.day);
+    this.spawned = 0;
+    this.results = [];
+    this.dayCash = 0;
+    this.dayTips = 0;
+    this.spawnIn = 2.5;
+    this.running = true;
+    this.game.msg(`Jour ${this.day} : ${this.total} clients à servir`);
+  }
+
+  get active() {
+    return this.line[0] || null;
+  }
+
+  spawn() {
+    const order = makeOrder(this.day);
+    const group = makeFigure();
+    group.position.set(DOOR.x, 0, DOOR.z);
+    const c = { group, order, state: 'entre', phase: Math.random() * 6, result: null };
+    c.patienceMax = (order.size === 6 ? 170 : 240) * Math.max(0.65, 1 - (this.day - 1) * 0.05);
+    c.patience = c.patienceMax;
+    group.userData.owner = { customer: c };
+    this.game.scene.add(group);
+    this.line.push(c);
+    this.spawned++;
+    this.game.sound?.play('clochette');
+  }
+
+  // Le sous-marin en cours : le dernier fabriqué, pas encore remis.
+  current() {
+    const list = this.game.sandwiches;
+    return list.length ? list[list.length - 1] : null;
+  }
+
+  // Où se place le client servi : il suit son sous-marin le long du comptoir.
+  stageX(c) {
+    if (c.state === 'paie') return REGISTER_X;
+    const s = this.current();
+    if (!s) return -2.6;
+    if (s.wrapped) return REGISTER_X;
+    if (!s.open) return 1.5;
+    if (s.pieces.some((p) => p.cat === 'legume') || Object.keys(s.sauces).length) return 0.1;
+    return -1.5;
+  }
+
+  walk(c, gx, gz, dt) {
+    const p = c.group.position, speed = 1.35 * dt;
+    let dx = 0, dz = 0;
+    if (Math.abs(p.x - gx) > 0.02) {
+      if (p.z < 0.5 && gz < 0.5) dx = gx - p.x;
+      else if (Math.abs(p.z - LANE) > 0.02) dz = LANE - p.z;
+      else dx = gx - p.x;
+    } else dz = gz - p.z;
+    const d = Math.abs(dx) + Math.abs(dz);
+    const moving = d > 0.02;
+    if (moving) {
+      const step = Math.min(speed, d);
+      p.x += Math.sign(dx) * Math.min(Math.abs(dx), step);
+      p.z += Math.sign(dz) * Math.min(Math.abs(dz), step);
+      c.group.rotation.y = Math.atan2(dx, dz);
+      c.phase += dt * 8;
+    }
+    const sw = moving ? Math.sin(c.phase) * 0.55 : 0;
+    for (const l of c.group.userData.limbs) {
+      l.hip.rotation.x = sw * l.sx;
+      l.sh.rotation.x = -sw * l.sx * 0.7;
+    }
+    return !moving;
+  }
+
+  update(dt) {
+    if (!this.running) return;
+    // arrivées
+    if (this.spawned < this.total && this.line.length < 3) {
+      this.spawnIn -= dt;
+      if (this.spawnIn <= 0) {
+        this.spawn();
+        this.spawnIn = 14 + Math.random() * 10;
+      }
+    }
+    // file
+    this.line.forEach((c, i) => {
+      const first = i === 0;
+      const gx = first ? this.stageX(c) : QUEUE[Math.min(i - 1, QUEUE.length - 1)].x;
+      const gz = first ? COUNTER_Z : QUEUE[Math.min(i - 1, QUEUE.length - 1)].z;
+      const arrived = this.walk(c, gx, gz, dt);
+      if (arrived) c.group.rotation.y = Math.PI; // face à l'employé
+      if (first && arrived && c.state === 'entre') {
+        c.state = 'commande';
+        this.game.msg(`Client : « ${c.order.item.name}, ${c.order.size} pouces. »`);
+      }
+      if (c.state === 'commande' || (!first && arrived)) c.patience -= dt * (first ? 1 : 0.35);
+      if (c.patience <= 0 && c.state !== 'paie') this.walkOut(c);
+    });
+    // départs
+    this.leaving = this.leaving.filter((c) => {
+      if (!this.walk(c, DOOR.x, DOOR.z, dt)) return true;
+      c.group.removeFromParent();
+      return false;
+    });
+    if (this.spawned >= this.total && !this.line.length && !this.leaving.length) this.endDay();
+    this.drawTicket();
+    this.drawPos();
+  }
+
+  walkOut(c) {
+    this.line.splice(this.line.indexOf(c), 1);
+    this.leaving.push(c);
+    this.results.push({ score: 0, left: true });
+    this.game.sound?.play('decu');
+    this.game.msg('Un client est parti sans être servi.');
+  }
+
+  // ----- remettre le sous-marin emballé au client -----
+  canServe(c) {
+    return c === this.active && c.state === 'commande';
+  }
+  serve(c, sandwich) {
+    const res = evaluate(c.order, sandwich.summary(), this.names);
+    const speed = Math.max(0, c.patience / c.patienceMax);
+    res.tip = res.score >= 60 ? +(c.order.price * 0.25 * ((res.score - 60) / 40) * (0.5 + 0.5 * speed)).toFixed(2) : 0;
+    res.stars = Math.max(1, Math.round(res.score / 20));
+    c.result = res;
+    c.state = 'paie';
+    this.game.sound?.play(res.score >= 60 ? 'servi' : 'decu');
+    const g = this.game;
+    g.sandwiches.splice(g.sandwiches.indexOf(sandwich), 1);
+    g.physics.remove(sandwich.ent);
+    g.msg(`Note : ${res.score} % ${'★'.repeat(res.stars)}${'☆'.repeat(5 - res.stars)} — encaisse à la caisse`);
+    return res;
+  }
+
+  // ----- caisse -----
+  checkout() {
+    const c = this.active;
+    if (!c || c.state !== 'paie') {
+      this.game.msg('Rien à encaisser pour le moment.');
+      return false;
+    }
+    const r = c.result;
+    this.cash += c.order.price + r.tip;
+    this.dayCash += c.order.price;
+    this.dayTips += r.tip;
+    this.results.push({ score: r.score });
+    this.game.sound?.play('caisse');
+    this.line.shift();
+    this.leaving.push(c);
+    this.game.msg(`Encaissé : ${prix(c.order.price)}${r.tip ? ` + ${prix(r.tip)} de pourboire` : ''}`);
+    this.save();
+    return true;
+  }
+
+  endDay() {
+    this.running = false;
+    const served = this.results.filter((r) => !r.left);
+    const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
+    const summary = {
+      jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
+      ventes: this.dayCash, pourboires: this.dayTips, noteMoyenne: avg, caisse: this.cash,
+    };
+    this.best = Math.max(this.best, avg);
+    this.day++;
+    this.save();
+    this.ticketEl.classList.remove('on');
+    this.game.onDayEnd?.(summary);
+  }
+
+  // ----- billet de commande, mis à jour en direct -----
+  drawTicket() {
+    const c = this.active;
+    if (this.running) this.statsEl.textContent = `Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
+    if (!c || c.state === 'entre') {
+      this.ticketEl.classList.remove('on');
+      return;
+    }
+    const o = c.order, s = this.current();
+    const sum = s ? s.summary() : null;
+    const row = (ok, text) => `<li class="${ok ? 'ok' : ''}">${text}</li>`;
+    let html = `<h2>${o.item.name} <span>${o.size} po</span></h2>`;
+    if (c.state === 'paie') {
+      const r = c.result;
+      html += `<p class="score">${r.score} % ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</p><ul>`;
+      html += r.notes.length ? r.notes.slice(0, 6).map((n) => `<li class="bad">${n}</li>`).join('') : '<li class="ok">Commande parfaite</li>';
+      html += `</ul><p class="pay">À encaisser : ${prix(o.price)}${r.tip ? ` + ${prix(r.tip)}` : ''}</p>`;
+    } else {
+      html += '<ul>';
+      html += row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}`);
+      for (const [id, need] of Object.entries(o.needs)) {
+        const have = sum?.morceaux[id] || 0;
+        html += row(have >= need && have <= need * 1.6, `${this.names[id]} <b>${have}/${need}</b>`);
+      }
+      const t = sum?.grillage || 0;
+      html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
+      for (const sc of o.sauces) html += row((sum?.sauces[sc.id] || 0) >= o.sauceMin, `Sauce ${sc.name.toLowerCase()}`);
+      if (!o.sauces.length) html += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
+      html += row(!!s?.wrapped, 'Emballé, remis au client');
+      // prochaine étape, pour guider
+      const done = (id) => (sum?.morceaux[id] || 0) >= o.needs[id];
+      const meatCheese = Object.keys(o.needs).filter((id) => !(id in VEG_PORTION));
+      const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
+      let tip;
+      if (!s) tip = 'Prends le couteau et ouvre un pain' + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
+      else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
+      else if (!s.open) tip = 'Emballe-le sur la pile de papier';
+      else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';
+      else if (o.toasted && t < 0.75) tip = 'Passe-le au four (12 secondes)';
+      else if (!veg.every(done)) tip = 'Ajoute les légumes';
+      else if (o.sauces.some((sc) => (sum.sauces[sc.id] || 0) < o.sauceMin)) tip = 'Presse la sauce en filet';
+      else tip = 'Ferme le dessus du pain';
+      html += `</ul><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
+    }
+    if (html !== this.ticketHtml) {
+      this.ticketHtml = html;
+      this.ticketEl.innerHTML = html;
+    }
+    this.ticketEl.classList.add('on');
+  }
+
+  drawPos() {
+    const c = this.active;
+    const key = !c ? 'idle' : c.state === 'paie' ? 'pay' + c.order.price + c.result.tip : 'cmd' + c.order.item.id + c.order.size;
+    if (key === this.posShown) return;
+    this.posShown = key;
+    const g = this.posCanvas.getContext('2d'), W = 512, H = 340;
+    g.fillStyle = '#12161c';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#d2412f';
+    g.fillRect(0, 0, W, 46);
+    g.fillStyle = '#fff';
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = '700 24px "Segoe UI", Arial, sans-serif';
+    g.fillText('CAISSE 1', 16, 24);
+    g.font = '400 24px "Segoe UI", Arial, sans-serif';
+    g.fillStyle = '#8fa3b8';
+    if (!c) g.fillText('En attente du prochain client…', 16, 90);
+    else {
+      g.fillStyle = '#fff';
+      g.fillText(`${c.order.item.name} — ${c.order.size} po`, 16, 90);
+      if (c.state === 'paie') {
+        g.font = '800 64px "Segoe UI", Arial, sans-serif';
+        g.fillText(prix(c.order.price), 16, 170);
+        g.fillStyle = '#2f8a4a';
+        g.fillRect(16, 232, W - 32, 84);
+        g.fillStyle = '#fff';
+        g.font = '800 40px "Segoe UI", Arial, sans-serif';
+        g.textAlign = 'center';
+        g.fillText('ENCAISSER', W / 2, 276);
+      } else {
+        g.fillStyle = '#8fa3b8';
+        g.fillText('Préparation en cours…', 16, 140);
+      }
+    }
+    this.posTex.needsUpdate = true;
+  }
+}

@@ -1,0 +1,76 @@
+// Données du restaurant : menu affiché et (plus tard) commandes des clients.
+
+export const BRAND = { line1: 'SOUS-MARIN', line2: 'EXPRESS' };
+
+export const MENU = [
+  { id: 'jambon', name: 'Jambon forestier', desc: 'Jambon fumé tranché mince', p6: 6.99, p12: 10.99, grille: false },
+  { id: 'dinde', name: 'Dinde rôtie', desc: 'Poitrine de dinde rôtie au four', p6: 7.29, p12: 11.49, grille: false },
+  { id: 'italien', name: 'Italien épicé', desc: 'Salami, pepperoni, jambon', p6: 7.99, p12: 12.49, grille: false },
+  { id: 'club', name: 'Club du comptoir', desc: 'Dinde, jambon, bacon croustillant', p6: 8.49, p12: 12.99, grille: false },
+  { id: 'poulet', name: 'Poulet grillé', desc: 'Lanières de poulet grillé', p6: 8.29, p12: 12.79, grille: true },
+  { id: 'boulettes', name: 'Boulettes marinara', desc: 'Boulettes de bœuf, sauce tomate', p6: 7.49, p12: 11.79, grille: true },
+  { id: 'steak', name: 'Steak et fromage', desc: 'Steak émincé, fromage fondu', p6: 8.99, p12: 13.99, grille: true },
+  { id: 'jardinier', name: 'Jardinier', desc: 'Tous les légumes du comptoir', p6: 6.29, p12: 9.99, grille: true },
+];
+
+export const BREADS = [
+  { id: 'blanc', name: 'Blanc italien' },
+  { id: 'ble', name: 'Blé entier' },
+  { id: 'herbes', name: 'Fines herbes et fromage' },
+  { id: 'multigrain', name: 'Multigrain' },
+];
+export const PAINS = BREADS.map((b) => b.name);
+
+// Contenu des bacs, rangée par rangée (rangée 0 = côté employé).
+export const BIN_LAYOUT = {
+  froid1: [
+    ['jambon', 'dinde', 'salami', 'pepperoni', 'poulet', 'steak', 'boulettes'],
+    ['bacon', 'rosbif', 'thon', 'cheddar', 'suisse', 'provolone', 'mozzarella'],
+  ],
+  froid2: [
+    ['laitue', 'laitue', 'tomates', 'tomates', 'concombres', 'oignons', 'poivrons', 'olives'],
+    ['cornichons', 'jalapenos', 'epinards', 'bananes', 'carottes', 'champignons', 'avocat', 'mais'],
+  ],
+};
+export const FROMAGES = ['Cheddar', 'Suisse', 'Provolone'];
+export const EXTRAS = [
+  ['Bacon', 1.5],
+  ['Double viande', 2.5],
+  ['Double fromage', 1.0],
+];
+export const A_COTES = [
+  ['Trio : croustilles + boisson', 3.49],
+  ['Boisson fontaine', 2.29],
+  ['Biscuit frais', 1.29],
+  ['Soupe du jour', 3.99],
+];
+
+export const SAUCES = [
+  { id: 'mayo', name: 'Mayonnaise', color: 0xf4efdc, cap: 0xffffff },
+  { id: 'moutarde', name: 'Moutarde', color: 0xe9bf1c, cap: 0xf2d24a },
+  { id: 'miel', name: 'Moutarde au miel', color: 0xd9a02c, cap: 0xb9791a },
+  { id: 'chipotle', name: 'Chipotle', color: 0xd9793a, cap: 0xb8501e },
+  { id: 'ranch', name: 'Ranch', color: 0xeef0e2, cap: 0x4f8a3a },
+  { id: 'bbq', name: 'Barbecue', color: 0x4a2212, cap: 0x2a1209 },
+  { id: 'oignon', name: 'Oignon doux', color: 0xb5651f, cap: 0x7a3f12 },
+];
+
+// Viandes de chaque sous-marin et nombre de morceaux pour un 6 pouces (doublé pour un 12 pouces).
+export const RECIPES = {
+  jambon: { jambon: 4 },
+  dinde: { dinde: 4 },
+  italien: { salami: 3, pepperoni: 3, jambon: 2 },
+  club: { dinde: 2, jambon: 2, bacon: 2 },
+  poulet: { poulet: 4 },
+  boulettes: { boulettes: 4 },
+  steak: { steak: 5 },
+  jardinier: {},
+};
+export const CHEESE_PORTION = 2;
+export const VEG_PORTION = {
+  laitue: 3, tomates: 3, concombres: 3, oignons: 3, poivrons: 3, olives: 4, cornichons: 3, jalapenos: 3,
+  epinards: 3, bananes: 3, carottes: 2, champignons: 3, avocat: 2, mais: 2,
+};
+export const SAUCE_MIN = 10; // gouttes minimum pour un 6 pouces
+
+export const prix =(n) => n.toFixed(2).replace('.', ',') + ' $';
