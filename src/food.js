@@ -127,6 +127,8 @@ function defs() {
   return D;
 }
 
+const BIN_SCALE = 1.3; // les morceaux exposés dans les bacs sont grossis pour être reconnus de loin
+
 export function makePiece(def, mat = def.mat) {
   const m = new THREE.Mesh(def.geo, mat);
   m.castShadow = m.receiveShadow = true;
@@ -144,9 +146,11 @@ export function stockBins(group, bins) {
     const im = new THREE.InstancedMesh(def.geo, def.mat, def.n);
     im.castShadow = im.receiveShadow = true;
     const r = rng(100 + bin.index);
-    const sx = Math.max(0.004, bin.w / 2 - def.r - 0.006), sz = Math.max(0.004, bin.d / 2 - def.r - 0.006);
+    const sx = Math.max(0.004, bin.w / 2 - def.r * BIN_SCALE - 0.004), sz = Math.max(0.004, bin.d / 2 - def.r * BIN_SCALE - 0.004);
     for (let i = 0; i < def.n; i++) {
-      tmp.position.set(bin.x + (r() * 2 - 1) * sx, bin.floorY + 0.012 + (i / def.n) * 0.062, bin.lz + (r() * 2 - 1) * sz);
+      // tas haut : il affleure le bord du bac, bien visible et bien éclairé
+      tmp.position.set(bin.x + (r() * 2 - 1) * sx, bin.floorY + 0.04 + (i / def.n) * 0.05, bin.lz + (r() * 2 - 1) * sz);
+      tmp.scale.setScalar(BIN_SCALE);
       tmp.rotation.set((r() - 0.5) * 0.7, r() * 6.3, (r() - 0.5) * 0.7);
       tmp.updateMatrix();
       im.setMatrixAt(i, tmp.matrix);

@@ -16,6 +16,7 @@ import { Service } from './service.js';
 import { prix } from './data.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
+import { BinLabels } from './labels.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
 
@@ -166,6 +167,7 @@ async function boot() {
   });
   game.service = new Service(game);
   const hands = (game.hands = new Hands(game));
+  const binLabels = new BinLabels(game);
   player.onTap = (x, y) => hands.tap(x, y);
   player.onPress = (x, y) => hands.press(x, y);
   player.onDrag = (x, y) => hands.dragTo(x, y);
@@ -235,13 +237,14 @@ async function boot() {
     for (const s of game.sandwiches) s.update(dt);
     if (player.enabled) game.service.update(dt);
     physics.step(dt);
+    binLabels.update();
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);
     frames++;
   });
 
   // accès pour le débogage et les tests automatisés
-  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, enter, pause, quality, composer, aoPass, frames: () => frames };
+  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, enter, pause, quality, composer, aoPass, frames: () => frames };
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // cache en repli (le jeu démarre hors ligne).
-const CACHE = 'sous-marin-v7';
+const CACHE = 'sous-marin-v8';
 const SHELL = [
   './',
   './index.html',
@@ -37,6 +37,7 @@ const SHELL = [
   './src/oven.js',
   './src/service.js',
   './src/audio.js',
+  './src/labels.js',
   './src/people.js',
   './vendor/addons/loaders/FBXLoader.js',
   './vendor/addons/libs/fflate.module.js',

@@ -91,7 +91,7 @@ export class Player {
         this.look.y = e.clientY;
         this.look.moved += Math.abs(dx) + Math.abs(dy);
         const k = e.pointerType === 'touch' ? 0.0045 : 0.0035;
-        this.turn(-dx * k, -dy * k); // on « tire » la scène avec le doigt
+        this.turn(dx * k, dy * k); // glisser à droite = regarder à droite, glisser en haut = regarder en haut
       }
     });
     const up = (e) => {

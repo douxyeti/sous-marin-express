@@ -33,6 +33,23 @@ html, body {
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud[hidden] { display: none; }
 
+#binlabels span {
+  position: absolute;
+  left: 0; top: 0;
+  display: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(251, 246, 234, .93);
+  color: #2a2623;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+
 #crosshair {
   position: absolute;
   left: 50%; top: 50%;

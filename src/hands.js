@@ -93,7 +93,7 @@ export class Hands {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
     if (it) {
       if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
-        return { text: `Poser : ${it.name}`, run: () => t.sandwich.place(it, t.local) };
+        return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local)) this.setItem(null); } }; // un morceau à la fois
       if (t?.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item) };
       return null;
     }
@@ -291,7 +291,7 @@ export class Hands {
     let hint = '';
     if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser la sauce';
     else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
-    else if (this.item) hint = 'Clic sur le pain : poser un morceau';
+    else if (this.item) hint = 'Pose ce morceau sur le pain, puis retourne au bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
     if (inHand && !free) hint += ' · Q : lâcher';
     this.hintEl.textContent = hint;
