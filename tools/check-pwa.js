@@ -58,8 +58,10 @@ async function main() {
 
     await send('Page.enable');
     await send('Page.navigate', { url: URL });
-    await sleep(5000);
-    result.enLigne = await evaluate(state);
+    // le jeu charge ses modèles 3D : on attend jusqu'à 60 s qu'il soit prêt
+    const t0 = Date.now();
+    do { await sleep(1000); result.enLigne = await evaluate(state); } while (!result.enLigne?.jeu && !result.enLigne?.message?.startsWith('Erreur') && Date.now() - t0 < 60000);
+    result.pretEnSecondes = Math.round((Date.now() - t0) / 1000);
     result.serviceWorker = await evaluate(
       `Promise.race([navigator.serviceWorker.ready.then(r => 'actif : ' + r.scope), new Promise(r => setTimeout(() => r('ABSENT après 15 s'), 15000))])`,
     );
