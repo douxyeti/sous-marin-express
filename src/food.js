@@ -131,6 +131,14 @@ function defs() {
 
 const BIN_SCALE = 1.3; // les morceaux exposés dans les bacs sont grossis pour être reconnus de loin
 
+export const BIN_CAPACITY = 40; // morceaux quand le bac est plein
+
+// Hauteur du tas affiché dans un bac selon ce qu'il reste (0 = bac vide).
+export function showBinLevel(bin, stock) {
+  if (!bin.mesh) return;
+  bin.mesh.count = stock <= 0 ? 0 : Math.max(2, Math.round(bin.item.n * Math.min(1, stock / BIN_CAPACITY)));
+}
+
 export function makePiece(def, mat = def.mat) {
   const m = new THREE.Mesh(def.geo, mat);
   m.castShadow = m.receiveShadow = true;
@@ -158,6 +166,7 @@ export function stockBins(group, bins) {
       im.setMatrixAt(i, tmp.matrix);
     }
     group.add(im);
+    bin.mesh = im;
   }
   return FOOD;
 }

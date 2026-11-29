@@ -9,7 +9,7 @@ import { makeTextures } from './textures.js';
 import { Physics } from './physics.js';
 import { buildWorld, WALK } from './world.js';
 import { spawnProps, LOAF_LEN } from './props.js';
-import { stockBins } from './food.js';
+import { stockBins, showBinLevel } from './food.js';
 import { Sandwich } from './sandwich.js';
 import { Oven } from './oven.js';
 import { Service } from './service.js';
@@ -175,6 +175,17 @@ async function boot() {
     },
   };
   game.FOOD = stockBins(world.binGroup, world.bins);
+  // Inventaire : morceaux restants par ingrédient. Chaque changement met à jour le bac à l'écran.
+  game.inv = {
+    stock: {},
+    get(id) { return this.stock[id] || 0; },
+    set(id, n) {
+      this.stock[id] = Math.max(0, Math.round(n));
+      for (const b of world.bins) if (b.item?.id === id) showBinLevel(b, this.stock[id]);
+      game.service?.save();
+    },
+    add(id, d) { this.set(id, this.get(id) + d); },
+  };
   game.oven = new Oven(game, world.oven);
   $('loading').textContent = 'Arrivée des clients…';
   game.people = await loadPeople().catch((err) => {

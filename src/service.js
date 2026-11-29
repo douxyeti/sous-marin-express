@@ -1,8 +1,10 @@
 // Le service : clients qui entrent, commandes, patience, note, caisse, journée et sauvegarde.
 import * as THREE from 'three';
+import { showBinLevel } from './food.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
 
 const SAVE_KEY = 'sous-marin-express.v1';
+const MORNING_STOCK = 24; // morceaux par bac au début (en attendant les commandes au fournisseur)
 const LANE = 0.9; // couloir de la salle, parallèle au comptoir
 const COUNTER_Z = 0.22; // où se tient le client servi
 const DOOR = { x: 2.97, z: 4.7 };
@@ -127,6 +129,9 @@ export class Service {
     this.day = save.day || 1;
     this.cash = save.cash || 0;
     this.best = save.best || 0;
+    // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
+    for (const id of Object.keys(game.FOOD)) game.inv.stock[id] = save.stock?.[id] ?? MORNING_STOCK;
+    for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
     this.ticketEl = document.getElementById('ticket');
     this.statsEl = document.getElementById('stats');
     this.ticketEl.addEventListener('click', () => this.ticketEl.classList.toggle('open'));
@@ -147,7 +152,7 @@ export class Service {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock })); } catch { /* stockage indisponible */ }
   }
 
   startDay() {
@@ -158,6 +163,8 @@ export class Service {
     this.dayTips = 0;
     this.spawnIn = 2.5;
     this.running = true;
+    // PROVISOIRE, jusqu'à l'étape « commande » : chaque matin, les bacs sont remis au niveau de départ.
+    for (const id of Object.keys(this.game.FOOD)) if (this.game.inv.get(id) < MORNING_STOCK) this.game.inv.set(id, MORNING_STOCK);
     this.setOpen(false);
     this.game.msg(`Jour ${this.day} : le resto est fermé. Va retourner la pancarte de la porte.`);
   }
@@ -284,8 +291,15 @@ export class Service {
   }
 
   // Humeur de −1 (fâché) à +1 (ravi) : selon la note une fois servi, selon la patience avant.
+  // Ingrédients de la commande qu'on ne peut plus fournir : bac vide et pas assez sur le sous-marin.
+  shortages(c) {
+    const have = this.current()?.summary().morceaux || {};
+    return Object.keys(c.order.needs).filter((id) => this.game.inv.get(id) <= 0 && (have[id] || 0) < c.order.needs[id]);
+  }
+
   mood(c) {
-    if (c.result) return c.result.score >= 80 ? 1 : c.result.score >= 60 ? 0.4 : -1;
+    if (c.result) return c.result.rupture ? -1 : c.result.score >= 80 ? 1 : c.result.score >= 60 ? 0.4 : -1;
+    if (c.state === 'commande' && this.shortages(c).length) return -0.8; // « vous n'en avez plus ? »
     const r = c.patience / c.patienceMax;
     return r > 0.5 ? 0.15 : r > 0.2 ? 0.15 - ((0.5 - r) / 0.3) * 0.85 : -1;
   }
@@ -308,6 +322,15 @@ export class Service {
     const speed = Math.max(0, c.patience / c.patienceMax);
     res.tip = res.score >= 60 ? +(c.order.price * 0.25 * ((res.score - 60) / 40) * (0.5 + 0.5 * speed)).toFixed(2) : 0;
     res.stars = Math.max(1, Math.round(res.score / 20));
+    // rupture de stock : le client le dit et le pourboire saute
+    const out = this.shortages(c);
+    if (out.length) {
+      res.notes.unshift(`Rupture de stock : ${out.map((id) => this.names[id].toLowerCase()).join(', ')}`);
+      res.tip = 0;
+      res.score = Math.max(0, res.score - 25); // un client qui n'a pas ce qu'il a commandé repart déçu
+      res.stars = Math.max(1, Math.round(res.score / 20));
+      res.rupture = true;
+    }
     c.result = res;
     c.state = 'paie';
     this.game.sound?.play(res.score >= 60 ? 'servi' : 'decu');
@@ -384,9 +407,10 @@ export class Service {
     } else {
       html += '<ul>';
       html += row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}`);
+      const out = this.shortages(c);
       for (const [id, need] of Object.entries(o.needs)) {
         const have = sum?.morceaux[id] || 0;
-        html += row(have >= need && have <= need * 1.6, `${this.names[id]} <b>${have}/${need}</b>`);
+        html += row(have >= need && have <= need * 1.6, `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
       }
       const t = sum?.grillage || 0;
       html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');

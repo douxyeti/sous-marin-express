@@ -71,7 +71,7 @@ export class Player {
       } else if (this.look.id === null && (touch || e.button === 0)) {
         // un appui capté (presser une sauce) remplace le regard pendant ce geste
         const capture = !!this.onPress?.(nx, ny);
-        Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now(), capture });
+        Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, drag: false, t: performance.now(), capture });
       } else return;
       try { c.setPointerCapture?.(e.pointerId); } catch { /* pointeur déjà relâché */ }
     });
@@ -90,6 +90,13 @@ export class Player {
         this.look.x = e.clientX;
         this.look.y = e.clientY;
         this.look.moved += Math.abs(dx) + Math.abs(dy);
+        // Zone morte : un doigt qui tremble pendant un toucher ne doit pas tourner la vue.
+        // Le regard ne démarre qu'une fois le doigt éloigné franchement du point de départ.
+        if (!this.look.drag) {
+          if (Math.hypot(e.clientX - this.look.sx, e.clientY - this.look.sy) < (e.pointerType === 'touch' ? 14 : 5)) return;
+          this.look.drag = true;
+          return;
+        }
         const k = e.pointerType === 'touch' ? 0.0045 : 0.0035;
         this.turn(dx * k, dy * k); // glisser à droite = regarder à droite, glisser en haut = regarder en haut
       }
@@ -99,13 +106,13 @@ export class Player {
         Object.assign(this.stick, { id: null, x: 0, y: 0 });
         this.stickEl.style.display = 'none';
       } else if (e.pointerId === this.look.id) {
-        const quick = performance.now() - this.look.t < 400 && this.look.moved < 10;
+        const quick = !this.look.drag && performance.now() - this.look.t < 700;
         this.look.id = null;
         if (this.look.capture) {
           this.look.capture = false;
           this.onRelease?.();
         } else if (quick && e.type === 'pointerup' && this.enabled)
-          this.onTap?.((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+          this.onTap?.((this.look.sx / innerWidth) * 2 - 1, -(this.look.sy / innerHeight) * 2 + 1); // là où le doigt s'est posé
       }
     };
     c.addEventListener('pointerup', up);

@@ -116,7 +116,7 @@ export class Hands {
       if (t?.tag?.type === 'poubelle') return { text: `Jeter : ${it.name}`, run: () => { this.setItem(null); g.sound.play('depose'); } };
       // le reste de la poignée retourne dans SON bac, pas ailleurs
       if (t?.bin) return t.bin.item === it
-        ? { text: `Remettre : ${it.name}`, run: () => this.setItem(null) }
+        ? { text: `Remettre : ${it.name}`, run: () => { g.inv.add(it.id, this.count); this.setItem(null); } }
         : { text: `Remets d’abord : ${it.name}`, run: () => g.msg(`Remets d’abord ${it.name.toLowerCase()} dans son bac.`) };
       return null;
     }
@@ -166,7 +166,11 @@ export class Hands {
     if (t.tag?.type === 'poubelle') return null;
     if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
     if (t.customer) return null;
-    if (t.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item, HANDFUL) };
+    if (t.bin) {
+      const def = t.bin.item, left = g.inv.get(def.id);
+      if (left <= 0) return { text: `Bac vide : ${def.name}`, run: () => g.msg(`Rupture de stock : plus de ${def.name.toLowerCase()}.`) };
+      return { text: `Prendre : ${def.name} (reste ${left})`, run: () => { const n = Math.min(HANDFUL, left); g.inv.add(def.id, -n); this.setItem(def, n); } };
+    }
     if (t.door) return { text: oven.open ? 'Fermer le four' : 'Ouvrir le four', run: () => oven.toggle() };
     if (t.tag?.type === 'four') {
       if (oven.open && oven.sandwich) return { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) };

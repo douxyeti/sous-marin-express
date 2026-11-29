@@ -20,7 +20,7 @@ export class BinLabels {
       this.root.appendChild(el);
       // point d'ancrage : le bord avant du bac, côté employé
       const world = new THREE.Vector3(b.x, b.topY + 0.012, b.lz - b.d / 2 - 0.004).applyMatrix4(game.world.binGroup.matrixWorld);
-      return { el, world, shown: false };
+      return { el, world, shown: false, bin: b, name: el.textContent, last: -1 };
     });
     const tag = (text, cls, extra) => {
       const el = document.createElement('span');
@@ -43,6 +43,15 @@ export class BinLabels {
     cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)
     for (const it of this.items) {
       if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
+      if (it.bin) {
+        const n = this.game.inv.get(it.bin.item.id);
+        if (n !== it.last) {
+          it.last = n;
+          it.el.textContent = `${it.name} ${n}`;
+          it.el.classList.toggle('vide', n <= 0);
+          it.el.classList.toggle('bas', n > 0 && n <= 8);
+        }
+      }
       const d = it.world.distanceTo(cam.position);
       const p = this.v.copy(it.world).project(cam);
       const on = d < MAX_DIST && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
