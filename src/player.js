@@ -17,6 +17,8 @@ export class Player {
     this.keys = new Set();
     this.stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     this.look = { id: null, x: 0, y: 0, moved: 0, t: 0 };
+    this.pad = { x: 0, y: 0, run: false }; // stick gauche de la manette
+    this.padMode = false; // vrai quand on joue à la manette : on vise au centre de l'écran
     this.bob = 0;
     this.onTap = null; // (ndcX, ndcY) : clic ou toucher bref
     this.onLockChange = null;
@@ -119,6 +121,11 @@ export class Player {
     c.addEventListener('pointercancel', up);
   }
 
+  // On vise au centre de l'écran : souris verrouillée, ou manette.
+  get aimCenter() {
+    return this.locked || this.padMode;
+  }
+
   requestLock() {
     try {
       const p = this.canvas.requestPointerLock?.();
@@ -136,11 +143,11 @@ export class Player {
   update(dt) {
     if (this.enabled) {
       const k = this.keys;
-      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.stick.y;
-      let r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.stick.x;
+      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.stick.y - this.pad.y;
+      let r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.stick.x + this.pad.x;
       const len = Math.hypot(f, r);
       if (len > 1) { f /= len; r /= len; }
-      const speed = k.has('ShiftLeft') || k.has('ShiftRight') ? 3.3 : 2.1;
+      const speed = k.has('ShiftLeft') || k.has('ShiftRight') || this.pad.run ? 3.3 : 2.1;
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
       const tx = (-s * f + c * r) * speed, tz = (-c * f - s * r) * speed;
       const a = 1 - Math.exp(-12 * dt);

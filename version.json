@@ -1,8 +1,18 @@
 {
-  "version": 24,
+  "version": 25,
   "date": "2026-11-29",
-  "notes": "Employés : embauche sur la tablette, postes (sous-marins, caisse, préparation), salaires payés chaque soir.",
+  "notes": "Manette : menu pour choisir et régler ta manette (DualShock 2), boutons associés aux gestes du jeu.",
   "history": [
+    {
+      "v": 25,
+      "items": [
+        "Écran d’accueil, bouton « Manette : choisir et régler ».",
+        "Stick gauche : marcher. Stick droit : regarder. × prendre et poser, ○ lâcher, △ rouvrir, □ voir la commande, L1/R1 changer de billet, R2 courir, START pause.",
+        "Réglage en 1 minute pour les manettes PS2 sur adaptateur USB : tu appuies sur chaque bouton une fois.",
+        "Tu peux changer le bouton de chaque geste.",
+        "Les menus et la tablette se pilotent aussi à la manette."
+      ]
+    },
     {
       "v": 24,
       "items": [

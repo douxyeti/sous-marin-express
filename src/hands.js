@@ -446,9 +446,9 @@ export class Hands {
   }
 
   update() {
-    if (this.pouring && this.player.locked) this.dragTo(0, 0);
+    if (this.pouring && this.player.aimCenter) this.dragTo(0, 0);
     // survol : seulement quand le viseur est au centre (souris verrouillée)
-    if (this.player.locked) {
+    if (this.player.aimCenter) {
       if (++this.frame % 3 === 0) {
         const a = this.resolve(this.pick(0, 0));
         if ((a?.text || '') !== (this.act?.text || '')) {
@@ -463,7 +463,8 @@ export class Hands {
   }
 
   refresh() {
-    const free = !this.player.locked;
+    const free = !this.player.aimCenter;
+    const pad = this.game.pad, key = (action, kb) => (pad ? pad.key(action, kb) : kb);
     const inHand = this.item ? this.item.name : this.held ? this.held.label : '';
     this.handEl.textContent = this.item ? `En main : ${inHand} × ${this.count}` : inHand ? `En main : ${inHand}  ✕` : '';
     // un pain fermé par erreur peut être rouvert tant qu'il n'est pas emballé
@@ -484,9 +485,9 @@ export class Hands {
     else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
     else if (this.item?.isExtra) hint = 'Remets-le au client quand il est à la caisse';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
-    else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
-    if (this.held && !free) hint += ' · Q : lâcher';
-    if (this.reopenEl.classList.contains('on') && !free) hint += this.held?.sandwich?.wrapped ? ' · R : déballer' : ' · R : rouvrir le pain';
+    else if (this.held) hint = free ? 'Toucher : déposer' : pad?.active ? `${key('use')} : déposer · ${key('near')} ${key('far')} : approcher / éloigner` : 'Clic : déposer · Molette : approcher / éloigner';
+    if (this.held && !free) hint += ` · ${key('drop', 'Q')} : lâcher`;
+    if (this.reopenEl.classList.contains('on') && !free) hint += this.held?.sandwich?.wrapped ? ` · ${key('reopen', 'R')} : déballer` : ` · ${key('reopen', 'R')} : rouvrir le pain`;
     this.hintEl.textContent = hint;
   }
 }

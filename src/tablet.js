@@ -102,7 +102,7 @@ export class Tablet {
     this.el.classList.remove('on');
     g.player.enabled = true;
     if (!g.coarse) g.player.requestLock();
-    document.body.classList.toggle('pointer-free', !g.player.locked);
+    document.body.classList.toggle('pointer-free', !g.player.aimCenter);
   }
 
   // Ce que coûte un sous-marin de 6 pouces en ingrédients (viandes, 2 fromages, 3 légumes de 3 morceaux).

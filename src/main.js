@@ -21,6 +21,7 @@ import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
 import { Staff } from './staff.js';
+import { Pad } from './gamepad.js';
 import { Prep } from './prep.js';
 import { Bakery } from './bakery.js';
 import { initUpdates } from './update.js';
@@ -251,7 +252,7 @@ async function boot() {
     if (coarse && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     if (!game.service.running) game.service.startDay();
     if (!coarse) player.requestLock();
-    document.body.classList.toggle('pointer-free', !player.locked);
+    document.body.classList.toggle('pointer-free', !player.aimCenter);
   };
   const pause = () => {
     player.enabled = false;
@@ -280,13 +281,14 @@ async function boot() {
     play.textContent = `Commencer le jour ${s.jour + 1}`;
   };
   player.onLockChange = (locked) => {
-    document.body.classList.toggle('pointer-free', !locked);
+    document.body.classList.toggle('pointer-free', !player.aimCenter);
     hands.refresh();
-    if (!locked && player.enabled && !coarse) pause();
+    if (!locked && player.enabled && !coarse && !player.padMode) pause();
   };
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && player.enabled && !player.locked) pause();
   });
+  game.pad = new Pad(game, { enter, pause });
   $('loading').hidden = true;
   play.hidden = false;
 
@@ -295,6 +297,7 @@ async function boot() {
   let frames = 0;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
+    game.pad.update(dt);
     player.update(dt);
     hands.update();
     props.update(dt);
