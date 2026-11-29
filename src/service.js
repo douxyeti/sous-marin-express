@@ -11,6 +11,8 @@ const COUNTER_Z = 0.22; // où se tient le client servi
 const DOOR = { x: 2.97, z: 4.7 };
 const QUEUE = [{ x: -3.0, z: 0.95 }, { x: -3.0, z: 1.6 }];
 const REGISTER_X = 2.72;
+const SLOT_X = [-2.2, -0.7, 0.8]; // les trois places au comptoir
+export const SLOT_COLORS = ['#d2412f', '#2f6fb5', '#2f7a3f'];
 const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone' };
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -137,7 +139,19 @@ export class Service {
     for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
     this.ticketEl = document.getElementById('ticket');
     this.statsEl = document.getElementById('stats');
-    this.ticketEl.addEventListener('click', () => this.ticketEl.classList.toggle('open'));
+    this.ticketEl.addEventListener('click', (e) => {
+      const chip = e.target.closest('button[data-slot]');
+      if (chip) this.select(this.line.find((c) => c.slot === Number(chip.dataset.slot)));
+      else this.ticketEl.classList.toggle('open');
+    });
+    // Tab : passer au billet suivant (souris verrouillée)
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Tab' || !this.running) return;
+      e.preventDefault();
+      const list = this.atCounter();
+      if (list.length) this.select(list[(list.indexOf(this.active) + 1) % list.length]);
+    });
+    this.selected = null;
     // écran de caisse vivant
     this.posCanvas = document.createElement('canvas');
     this.posCanvas.width = 512;
@@ -216,8 +230,15 @@ export class Service {
     } else this.game.msg('Le resto reste fermé.');
   }
 
+  // Le client dont le billet est au premier plan.
   get active() {
-    return this.line[0] || null;
+    return this.selected && this.line.includes(this.selected) ? this.selected : null;
+  }
+  atCounter() {
+    return this.line.filter((c) => c.slot != null);
+  }
+  select(c) {
+    if (c && this.line.includes(c)) this.selected = c;
   }
 
   spawn() {
@@ -226,7 +247,7 @@ export class Service {
     const fig = this.game.people ? this.game.people.make() : null;
     const group = fig ? fig.group : makeFigure();
     group.position.set(DOOR.x, 0, DOOR.z);
-    const c = { group, fig, hit: fig ? fig.hit : group, order, state: 'entre', phase: Math.random() * 6, result: null };
+    const c = { group, fig, hit: fig ? fig.hit : group, order, state: 'entre', phase: Math.random() * 6, result: null, slot: null, sandwich: null, readyAt: null };
     // temps généreux : 7 minutes pour un 6 pouces, 10 pour un 12 pouces
     c.patienceMax = (order.size === 6 ? 420 : 600) * Math.max(0.75, 1 - (this.day - 1) * 0.04);
     c.patience = c.patienceMax;
@@ -237,21 +258,25 @@ export class Service {
     this.game.sound?.play('clochette');
   }
 
-  // Le sous-marin en cours : le dernier fabriqué, pas encore remis.
-  current() {
-    const list = this.game.sandwiches;
-    return list.length ? list[list.length - 1] : null;
+  // Un pain vient d'être ouvert : il devient le sous-marin du billet choisi (ou du premier client sans sous-marin).
+  assign(s) {
+    const free = (c) => c && c.slot != null && c.state === 'commande' && !c.sandwich;
+    const c = free(this.selected) ? this.selected : this.atCounter().find(free);
+    if (!c) return null;
+    c.sandwich = s;
+    s.owner = c;
+    return c;
   }
 
-  // Où se place le client servi : il suit son sous-marin le long du comptoir.
-  stageX(c) {
-    if (c.state === 'paie') return REGISTER_X;
-    const s = this.current();
-    if (!s) return -2.6;
-    if (s.wrapped) return REGISTER_X;
-    if (!s.open) return 1.5;
-    if (s.pieces.some((p) => p.cat === 'legume') || Object.keys(s.sauces).length) return 0.1;
-    return -1.5;
+  // Pastilles numérotées affichées au-dessus des clients servis et de leurs sous-marins.
+  tags() {
+    const out = [];
+    for (const c of this.atCounter()) {
+      out.push({ key: c, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: c.group.position.x, y: 1.93, z: c.group.position.z });
+      const s = c.sandwich;
+      if (s && !s.ent.dead) out.push({ key: s, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: s.group.position.x, y: s.group.position.y + 0.13, z: s.group.position.z });
+    }
+    return out;
   }
 
   walk(c, gx, gz, dt) {
@@ -284,29 +309,46 @@ export class Service {
 
   update(dt) {
     if (!this.running) return;
+    this.clock = (this.clock || 0) + dt;
     // arrivées
-    if (this.open && this.spawned < this.total && this.line.length < 3) {
+    if (this.open && this.spawned < this.total && this.line.length < 5) {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) {
         this.spawn();
         this.spawnIn = 14 + Math.random() * 10;
       }
     }
-    // file
-    this.line.forEach((c, i) => {
-      const first = i === 0;
-      const gx = first ? this.stageX(c) : QUEUE[Math.min(i - 1, QUEUE.length - 1)].x;
-      const gz = first ? COUNTER_Z : QUEUE[Math.min(i - 1, QUEUE.length - 1)].z;
+    // places libres au comptoir : attribuées dans l'ordre d'arrivée, 3 clients servis en même temps
+    for (const c of this.line) {
+      if (c.slot != null) continue;
+      const free = [0, 1, 2].find((i) => !this.line.some((o) => o.slot === i));
+      if (free === undefined) break;
+      c.slot = free;
+    }
+    for (const c of this.line) if (c.sandwich?.ent.dead) c.sandwich = null; // sous-marin jeté
+    if (!this.active || this.active.slot == null)
+      this.selected = this.line.find((c) => c.slot != null && c.state === 'commande') || this.line.find((c) => c.slot != null) || null;
+    // ceux dont le sous-marin est emballé (ou déjà servi) passent à la caisse, dans l'ordre où ils sont prêts
+    const ready = this.line.filter((c) => c.slot != null && (c.state === 'paie' || c.sandwich?.wrapped));
+    for (const c of this.line) c.readyAt = ready.includes(c) ? (c.readyAt ?? this.clock) : null;
+    ready.sort((a, b) => a.readyAt - b.readyAt);
+    let q = 0;
+    for (const c of [...this.line]) {
+      let gx, gz = COUNTER_Z;
+      const waiting = c.slot == null;
+      if (waiting) ({ x: gx, z: gz } = QUEUE[Math.min(q++, QUEUE.length - 1)]);
+      else if (ready.includes(c)) gx = REGISTER_X - ready.indexOf(c) * 0.6;
+      else gx = SLOT_X[c.slot];
       const arrived = this.walk(c, gx, gz, dt);
       if (arrived) c.group.rotation.y = Math.PI; // face à l'employé
-      if (first && arrived && c.state === 'entre') {
+      if (!waiting && arrived && c.state === 'entre') {
         c.state = 'commande';
-        this.game.msg(`Client : « ${c.order.item.name}, ${c.order.size} pouces. »`);
+        this.game.msg(`Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
       }
-      if (c.state === 'commande' || (!first && arrived)) c.patience -= dt * (first ? 1 : 0.15);
+      if (c.state === 'commande' || (waiting && arrived)) c.patience -= dt * (waiting ? 0.15 : 1);
       c.fig?.setMood(this.mood(c));
       if (c.patience <= 0 && c.state !== 'paie') this.walkOut(c);
-    });
+    }
     // départs
     this.leaving = this.leaving.filter((c) => {
       if (!this.walk(c, DOOR.x, DOOR.z, dt)) return true;
@@ -322,7 +364,7 @@ export class Service {
   // Humeur de −1 (fâché) à +1 (ravi) : selon la note une fois servi, selon la patience avant.
   // Ingrédients de la commande qu'on ne peut plus fournir : bac vide et pas assez sur le sous-marin.
   shortages(c) {
-    const have = this.current()?.summary().morceaux || {};
+    const have = c.sandwich?.summary().morceaux || {};
     return Object.keys(c.order.needs).filter((id) => this.game.inv.get(id) <= 0 && (have[id] || 0) < c.order.needs[id]);
   }
 
@@ -336,6 +378,7 @@ export class Service {
   walkOut(c) {
     c.fig?.setMood(-1);
     this.line.splice(this.line.indexOf(c), 1);
+    if (c.sandwich) c.sandwich.owner = null;
     this.leaving.push(c);
     this.results.push({ score: 0, left: true });
     this.game.sound?.play('decu');
@@ -344,9 +387,12 @@ export class Service {
 
   // ----- remettre le sous-marin emballé au client -----
   canServe(c) {
-    return c === this.active && c.state === 'commande';
+    return c.slot != null && c.state === 'commande';
   }
   serve(c, sandwich) {
+    // le sous-marin remis devient celui de ce client, même si c'était celui d'un autre billet
+    for (const o of this.line) if (o.sandwich === sandwich && o !== c) o.sandwich = null;
+    c.sandwich = sandwich;
     const res = evaluate(c.order, sandwich.summary(), this.names);
     const speed = Math.max(0, c.patience / c.patienceMax);
     res.tip = res.score >= 60 ? +(c.order.price * 0.25 * ((res.score - 60) / 40) * (0.5 + 0.5 * speed)).toFixed(2) : 0;
@@ -362,6 +408,7 @@ export class Service {
     }
     c.result = res;
     c.state = 'paie';
+    c.sandwich = null;
     this.game.sound?.play(res.score >= 60 ? 'servi' : 'decu');
     const g = this.game;
     g.sandwiches.splice(g.sandwiches.indexOf(sandwich), 1);
@@ -372,8 +419,8 @@ export class Service {
 
   // ----- caisse -----
   checkout() {
-    const c = this.active;
-    if (!c || c.state !== 'paie') {
+    const c = this.line.filter((o) => o.state === 'paie').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))[0];
+    if (!c) {
       this.game.msg('Rien à encaisser pour le moment.');
       return false;
     }
@@ -384,7 +431,7 @@ export class Service {
     this.dayTips += r.tip;
     this.results.push({ score: r.score });
     this.game.sound?.play('caisse');
-    this.line.shift();
+    this.line.splice(this.line.indexOf(c), 1);
     this.leaving.push(c);
     this.game.msg(`Encaissé : ${prix(c.order.price)}${r.tip ? ` + ${prix(r.tip)} de pourboire` : ''}`);
     this.save();
@@ -411,7 +458,7 @@ export class Service {
   drawTicket() {
     const c = this.active;
     if (this.running) this.statsEl.textContent = `Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
-    if (!c || c.state === 'entre') {
+    if (!c || (c.state === 'entre' && this.atCounter().length < 2)) {
       // resto fermé, personne en salle : on rappelle quoi faire
       if (!this.open && this.running && !this.line.length && !this.spawned) {
         const low = Object.values(this.game.FOOD).filter((f) => this.game.inv.get(f.id) <= 8).length;
@@ -421,7 +468,7 @@ export class Service {
       } else this.ticketEl.classList.remove('on');
       return;
     }
-    const o = c.order, s = this.current();
+    const o = c.order, s = c.sandwich;
     const sum = s ? s.summary() : null;
     // `rest` : ce qui manque encore, affiché en clair sur téléphone même billet replié
     const rest = [];
@@ -429,7 +476,12 @@ export class Service {
       if (!ok) rest.push(text.split('<b>').join(' ').split('</b>').join(''));
       return `<li class="${ok ? 'ok' : ''}">${text}</li>`;
     };
-    let html = `<h2>${o.item.name} <span>${o.size} po</span></h2>`;
+    const others = this.atCounter();
+    const mark = (x) => (x.state === 'paie' ? ' $' : x.state === 'entre' ? ' …' : '');
+    let html = others.length > 1
+      ? '<div class="chips">' + others.map((x) => `<button type="button" data-slot="${x.slot}" class="${x === c ? 'on' : ''}" style="--c:${SLOT_COLORS[x.slot]}">${x.slot + 1}${mark(x)}</button>`).join('') + '</div>'
+      : '';
+    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.item.name} <span>${o.size} po</span></h2>`;
     if (c.state === 'paie') {
       const r = c.result;
       html += `<p class="score">${r.score} % ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</p><ul>`;

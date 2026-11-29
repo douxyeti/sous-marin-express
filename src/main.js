@@ -70,7 +70,9 @@ $('install').addEventListener('click', async () => {
 });
 // iPhone / iPad : pas d'annonce, l'installation passe par le menu Partager de Safari.
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
-if (/iPad|iPhone|iPod/.test(navigator.userAgent) && !standalone) $('ios-tip').hidden = false;
+// Les iPad récents se présentent comme des Mac : on les reconnaît à leur écran tactile.
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS && !standalone) $('ios-tip').hidden = false;
 
 // bandeau de mise à jour (indépendant du chargement 3D)
 const updates = initUpdates().then((u) => {
@@ -170,6 +172,7 @@ async function boot() {
       const s = new Sandwich(game, { bread: ent.bread, len: ent.len, pos, yaw });
       s.ent.home.q.identity();
       game.sandwiches.push(s);
+      game.service?.assign(s); // ce sous-marin est celui du billet choisi
       return s;
     },
     // couteau au milieu d'un pain de 12 pouces : deux pains de 6 pouces
@@ -222,7 +225,9 @@ async function boot() {
     player.enabled = true;
     summaryEl.hidden = true;
     game.sound.unlock();
-    if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    // Plein écran par programme : seulement hors iPhone/iPad. Sur ces appareils, Safari y ajoute son bouton « X »
+    // et ses avertissements ; le vrai plein écran sans rien autour s'obtient en installant le jeu sur l'écran d'accueil.
+    if (coarse && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     if (!game.service.running) game.service.startDay();
     if (!coarse) player.requestLock();
     document.body.classList.toggle('pointer-free', !player.locked);

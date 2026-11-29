@@ -14,6 +14,7 @@ export class BinLabels {
     this.game = game;
     this.root = document.getElementById('binlabels');
     this.v = new THREE.Vector3();
+    this.tags = new Map();
     this.items = game.world.bins.filter((b) => b.item).map((b) => {
       const el = document.createElement('span');
       el.textContent = SHORT[b.item.id] || b.item.name.split(' ')[0];
@@ -39,9 +40,33 @@ export class BinLabels {
     for (const slot of game.props.slots) tag(slot.bread.short, 'pain').world.copy(slot.home).add(new THREE.Vector3(0.2, 0.05, 0));
   }
 
+  // Pastilles « 1 », « 2 », « 3 » : créées et retirées au fil des clients et des sous-marins.
+  updateTags(cam, w, h) {
+    const live = this.game.service?.running ? this.game.service.tags() : [];
+    const seen = new Set();
+    for (const t of live) {
+      seen.add(t.key);
+      let el = this.tags.get(t.key);
+      if (!el) {
+        el = document.createElement('span');
+        el.className = 'num';
+        this.root.appendChild(el);
+        this.tags.set(t.key, el);
+      }
+      if (el.textContent !== t.text) el.textContent = t.text;
+      el.style.background = t.color;
+      const p = this.v.set(t.x, t.y, t.z).project(cam);
+      const on = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
+      el.style.display = on ? 'block' : 'none';
+      if (on) el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`;
+    }
+    for (const [key, el] of this.tags) if (!seen.has(key)) { el.remove(); this.tags.delete(key); }
+  }
+
   update() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)
+    this.updateTags(cam, w, h);
     for (const it of this.items) {
       if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
       if (it.bin) {

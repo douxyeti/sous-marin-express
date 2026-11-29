@@ -74,6 +74,7 @@ html, body {
 
 #binlabels span.bas { background: rgba(232, 176, 74, .96); }
 #binlabels span.vide { background: rgba(179, 50, 31, .96); color: #fff; }
+#binlabels span.num { min-width: 30px; padding: 3px 9px; border-radius: 999px; color: #fff; font-size: 17px; font-weight: 900; text-align: center; border: 2px solid #fff; }
 #binlabels span.sauce { background: rgba(40, 36, 33, .9); color: #fbf6ea; transform-origin: 50% 100%; }
 #binlabels span.pain { background: rgba(232, 176, 74, .95); transform-origin: 50% 100%; }
 
@@ -228,6 +229,11 @@ body.pointer-free #crosshair { display: none; }
 #ticket.on { display: block; }
 /* plein écran Safari (iPad) : place laissée au bouton « X » du navigateur, en haut à gauche */
 body.plein-ecran #ticket { left: calc(max(14px, env(safe-area-inset-left)) + 62px); }
+#ticket .chips { display: flex; gap: 6px; margin: 0 0 8px; }
+#ticket .chips button { flex: 1; min-height: 38px; border: 2px solid var(--c); border-radius: 9px; background: #fff; color: var(--c); font: inherit; font-size: 16px; font-weight: 900; cursor: pointer; pointer-events: auto; }
+#ticket .chips button.on { background: var(--c); color: #fff; }
+#ticket h2 .num { display: inline-block; min-width: 24px; margin-right: 7px; padding: 0 6px; border-radius: 999px; background: var(--c); color: #fff; font-style: normal; text-align: center; }
+#ticket { pointer-events: auto; }
 #ticket h2 { margin: 0 0 8px; font-size: 16px; line-height: 1.15; }
 #ticket h2 span { color: var(--tomato); white-space: nowrap; }
 #ticket ul { list-style: none; margin: 0; padding: 0; }
@@ -452,7 +458,8 @@ h1 span { color: var(--tomato); font-style: italic; }
   cursor: pointer;
 }
 #install[hidden], #ios-tip[hidden] { display: none; }
-#ios-tip { margin: -6px 0 16px; font-size: 13px; opacity: .8; }
+#ios-tip { margin: -6px 0 16px; padding: 10px 12px; border-radius: 10px; background: rgba(232, 176, 74, .16); border: 1px solid rgba(232, 176, 74, .5); font-size: 14px; line-height: 1.4; text-align: left; }
+#ios-tip b { color: var(--gold); }
 
 .keys {
   list-style: none;
