@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Essai personnage</title>
+<style>html,body{margin:0;height:100%;background:#777}canvas{display:block;width:100%;height:100%}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/addons/" } }</script>
+<canvas id="c"></canvas>
+<script type="module">
+// Outil d'atelier : charge un personnage Rocketbox brut (FBX + TGA) pour vérifier maillage, os et animation.
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const q = new URLSearchParams(location.search);
+const name = q.get('n') || 'Female_Adult_01', anim = q.get('a') || 'f_walk';
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.DirectionalLight(0xffffff, 2));
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 50);
+camera.position.set(0.8, 1.3, 3.2);
+camera.lookAt(0, 0.95, 0);
+
+const manager = new THREE.LoadingManager();
+manager.addHandler(/\.tga$/i, new TGALoader(manager));
+const out = (window.__av = { errors: [] });
+manager.onError = (u) => out.errors.push(u);
+try {
+  const fbx = await new FBXLoader(manager).loadAsync(`../assets-src/${name}/${name}.fbx`);
+  const box = new THREE.Box3().setFromObject(fbx), size = box.getSize(new THREE.Vector3());
+  out.size = size.toArray().map((v) => +v.toFixed(2));
+  out.meshes = [];
+  out.bones = [];
+  fbx.traverse((o) => {
+    if (o.isMesh) out.meshes.push({ name: o.name, skinned: !!o.isSkinnedMesh, tris: (o.geometry.index?.count || o.geometry.attributes.position.count) / 3,
+      mats: [].concat(o.material).map((m) => `${m.name}|${m.type}|map:${m.map?.name || m.map?.source?.data?.src || !!m.map}`) });
+    if (o.isBone) out.bones.push(o.name);
+  });
+  out.boneCount = out.bones.length;
+  out.bones = out.bones.slice(0, 12);
+  out.embeddedClips = fbx.animations.map((a) => `${a.name} ${a.duration.toFixed(2)}s ${a.tracks.length} pistes`);
+  fbx.scale.setScalar(1.7 / size.y);
+  scene.add(fbx);
+  const a = await new FBXLoader(manager).loadAsync(`../assets-src/anim/${anim}.fbx`);
+  out.animClips = a.animations.map((c) => `${c.name} ${c.duration.toFixed(2)}s ${c.tracks.length} pistes`);
+  out.animTracks = a.animations[0]?.tracks.slice(0, 8).map((t) => t.name);
+  out.animBones = [];
+  a.traverse((o) => o.isBone && out.animBones.length < 6 && out.animBones.push(o.name));
+  const mixer = new THREE.AnimationMixer(fbx);
+  const clip = a.animations[0];
+  if (clip) mixer.clipAction(clip).play();
+  out.t = +(q.get('t') || 0.4);
+  mixer.update(out.t);
+  out.bound = clip ? clip.tracks.filter((t) => fbx.getObjectByName(t.name.split('.')[0])).length + '/' + clip.tracks.length : 'aucun clip';
+  renderer.render(scene, camera);
+  out.done = true;
+  window.__three = { THREE, scene, camera, renderer, fbx, mixer };
+} catch (e) {
+  out.fatal = String(e.stack || e);
+}
+</script>

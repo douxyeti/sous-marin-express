@@ -15,6 +15,7 @@ import { Oven } from './oven.js';
 import { Service } from './service.js';
 import { prix } from './data.js';
 import { Sound } from './audio.js';
+import { loadPeople } from './people.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
 
@@ -131,7 +132,7 @@ async function boot() {
     },
     clickables(held) {
       const list = [game.oven.door];
-      for (const c of game.service.line) list.push(c.group);
+      for (const c of game.service.line) list.push(c.hit);
       for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
       return list;
     },
@@ -158,6 +159,11 @@ async function boot() {
   };
   game.FOOD = stockBins(world.binGroup, world.bins);
   game.oven = new Oven(game, world.oven);
+  $('loading').textContent = 'Arrivée des clients…';
+  game.people = await loadPeople().catch((err) => {
+    console.warn('Modèles de clients indisponibles :', err);
+    return null;
+  });
   game.service = new Service(game);
   const hands = (game.hands = new Hands(game));
   player.onTap = (x, y) => hands.tap(x, y);

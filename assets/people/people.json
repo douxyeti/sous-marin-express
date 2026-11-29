@@ -1,0 +1,26 @@
+[
+  {
+    "id": "Female_Adult_01",
+    "sexe": "f"
+  },
+  {
+    "id": "Female_Adult_05",
+    "sexe": "f"
+  },
+  {
+    "id": "Female_Adult_11",
+    "sexe": "f"
+  },
+  {
+    "id": "Male_Adult_01",
+    "sexe": "m"
+  },
+  {
+    "id": "Male_Adult_04",
+    "sexe": "m"
+  },
+  {
+    "id": "Male_Adult_09",
+    "sexe": "m"
+  }
+]

@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Conversion des textures</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/addons/" } }</script>
+<script type="module">
+// Outil d'atelier : convertit une texture TGA brute en WebP léger. Piloté par tools/build-people.js.
+import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+window.convert = async (url, size, quality) => {
+  const tex = await new TGALoader().loadAsync(url);
+  const { data, width, height } = tex.image;
+  const src = document.createElement('canvas');
+  src.width = width;
+  src.height = height;
+  src.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), width, height), 0, 0);
+  const out = document.createElement('canvas');
+  out.width = out.height = size;
+  const g = out.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 0, 0, size, size);
+  return out.toDataURL('image/webp', quality);
+};
+window.ready = true;
+</script>

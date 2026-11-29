@@ -166,12 +166,14 @@ export class Service {
 
   spawn() {
     const order = makeOrder(this.day);
-    const group = makeFigure();
+    // vrai modèle humain ; le personnage simplifié ne sert que si les modèles n'ont pas pu être chargés
+    const fig = this.game.people ? this.game.people.make() : null;
+    const group = fig ? fig.group : makeFigure();
     group.position.set(DOOR.x, 0, DOOR.z);
-    const c = { group, order, state: 'entre', phase: Math.random() * 6, result: null };
+    const c = { group, fig, hit: fig ? fig.hit : group, order, state: 'entre', phase: Math.random() * 6, result: null };
     c.patienceMax = (order.size === 6 ? 170 : 240) * Math.max(0.65, 1 - (this.day - 1) * 0.05);
     c.patience = c.patienceMax;
-    group.userData.owner = { customer: c };
+    c.hit.userData.owner = { customer: c };
     this.game.scene.add(group);
     this.line.push(c);
     this.spawned++;
@@ -212,10 +214,13 @@ export class Service {
       c.group.rotation.y = Math.atan2(dx, dz);
       c.phase += dt * 8;
     }
-    const sw = moving ? Math.sin(c.phase) * 0.55 : 0;
-    for (const l of c.group.userData.limbs) {
-      l.hip.rotation.x = sw * l.sx;
-      l.sh.rotation.x = -sw * l.sx * 0.7;
+    if (c.fig) c.fig.update(dt, moving, 1.35);
+    else {
+      const sw = moving ? Math.sin(c.phase) * 0.55 : 0;
+      for (const l of c.group.userData.limbs) {
+        l.hip.rotation.x = sw * l.sx;
+        l.sh.rotation.x = -sw * l.sx * 0.7;
+      }
     }
     return !moving;
   }
@@ -248,6 +253,7 @@ export class Service {
     this.leaving = this.leaving.filter((c) => {
       if (!this.walk(c, DOOR.x, DOOR.z, dt)) return true;
       c.group.removeFromParent();
+      c.fig?.dispose();
       return false;
     });
     if (this.spawned >= this.total && !this.line.length && !this.leaving.length) this.endDay();
