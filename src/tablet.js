@@ -1,5 +1,5 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
-import { prix } from './data.js';
+import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
 import { BIN_CAPACITY } from './food.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
@@ -21,6 +21,10 @@ export class Tablet {
     this.qty = {}; // caisses demandées par ingrédient
     this.pending = null; // commande en route : { items: {id: morceaux}, eta }
     this.isOpen = false;
+    this.tab = 'inv';
+    this.accEl = document.getElementById('tab-accounts');
+    for (const b of document.querySelectorAll('#tablet .tabs button'))
+      b.addEventListener('click', () => { this.tab = b.dataset.tab; this.render(); });
     document.getElementById('tab-close').addEventListener('click', () => this.close());
     document.getElementById('tab-auto').addEventListener('click', () => { this.suggest(); this.render(); });
     this.orderBtn.addEventListener('click', () => this.order());
@@ -83,9 +87,48 @@ export class Tablet {
     document.body.classList.toggle('pointer-free', !g.player.locked);
   }
 
+  // Ce que coûte un sous-marin de 6 pouces en ingrédients (viandes, 2 fromages, 3 légumes de 3 morceaux).
+  costOf(item) {
+    const per = (cat) => CASE_PRICE[cat] / CASE_SIZE;
+    const meat = Object.values(RECIPES[item.id]).reduce((n, q) => n + q, 0) * per('viande');
+    return meat + CHEESE_PORTION * per('fromage') + (item.id === 'jardinier' ? 15 : 9) * per('legume');
+  }
+
+  renderAccounts() {
+    const svc = this.game.service, acc = svc.accounts();
+    const today = acc.days.find((d) => d.jour === svc.day) || { recettes: 0, depenses: 0 };
+    const money = (n) => `<b class="${n < 0 ? 'neg' : n > 0 ? 'pos' : ''}">${n < 0 ? '− ' : ''}${prix(Math.abs(n))}</b>`;
+    let html = `<div class="cartes">
+      <div><span>Recettes du jour</span>${money(today.recettes)}</div>
+      <div><span>Dépenses du jour</span>${money(-today.depenses)}</div>
+      <div><span>Profit du jour</span>${money(today.recettes - today.depenses)}</div>
+      <div><span>En caisse</span><b>${prix(svc.cash)}</b></div></div>`;
+    html += `<p class="balance ${acc.balanced ? 'ok' : 'ko'}">${acc.balanced
+      ? `✓ Les comptes balancent : le journal donne ${prix(acc.sum)}, la caisse contient ${prix(acc.cash)}.`
+      : `✕ Écart : le journal donne ${prix(acc.sum)}, la caisse contient ${prix(acc.cash)}.`}</p>`;
+    html += '<h3>Par jour</h3><table><tr><th>Jour</th><th>Recettes</th><th>Dépenses</th><th>Profit</th></tr>';
+    for (const d of [...acc.days].reverse().slice(0, 7))
+      html += `<tr><td>Jour ${d.jour}</td><td>${money(d.recettes)}</td><td>${money(-d.depenses)}</td><td>${money(d.recettes - d.depenses)}</td></tr>`;
+    if (!acc.days.length) html += '<tr><td colspan="4">Aucun mouvement pour le moment.</td></tr>';
+    html += '</table><h3>Prix de revient <small>sous-marin de 6 pouces</small></h3><table><tr><th>Sous-marin</th><th>Ingrédients</th><th>Prix de vente</th><th>Marge</th></tr>';
+    for (const it of MENU) {
+      const c = this.costOf(it);
+      html += `<tr><td>${it.name}</td><td>${prix(c)}</td><td>${prix(it.p6)}</td><td>${money(it.p6 - c)}</td></tr>`;
+    }
+    html += '</table><h3>Journal</h3><table><tr><th>Jour</th><th>Mouvement</th><th></th><th>Montant</th></tr>';
+    const TYPE = { vente: 'Vente', pourboire: 'Pourboire', achat: 'Achat', report: 'Report', salaire: 'Salaire' };
+    for (const e of [...svc.ledger].reverse().slice(0, 60))
+      html += `<tr><td>${e.d}</td><td>${e.label}</td><td>${TYPE[e.type] || e.type}</td><td>${money(e.a)}</td></tr>`;
+    html += '</table>';
+    this.accEl.innerHTML = html;
+  }
+
   render() {
     const g = this.game, svc = g.service;
     this.cashEl.textContent = `Caisse : ${prix(svc.cash)}`;
+    this.el.dataset.tab = this.tab;
+    for (const b of document.querySelectorAll('#tablet .tabs button')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    if (this.tab === 'acc') { this.renderAccounts(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {
       html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${CASE_SIZE}</small></h3>`;
@@ -116,7 +159,8 @@ export class Tablet {
     if (this.pending || total <= 0 || total > svc.cash + 1e-9) return;
     const items = {};
     for (const [id, q] of Object.entries(this.qty)) if (q > 0) items[id] = q * CASE_SIZE;
-    svc.cash = +(svc.cash - total).toFixed(2);
+    const cases = Object.values(this.qty).reduce((n, q) => n + q, 0);
+    svc.book('achat', `Commande au fournisseur (${cases} caisse${cases > 1 ? 's' : ''})`, -total);
     svc.spent = (svc.spent || 0) + total;
     this.pending = { items, eta: DELIVERY_SECONDS };
     this.qty = {};

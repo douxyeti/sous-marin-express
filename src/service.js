@@ -130,6 +130,8 @@ export class Service {
     this.day = save.day || 1;
     this.cash = save.cash ?? START_CASH; // un fonds de départ pour la première commande
     this.best = save.best || 0;
+    // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
+    this.ledger = Array.isArray(save.ledger) && save.ledger.length ? save.ledger : [{ d: this.day, type: 'report', label: save.cash == null ? 'Fonds de départ' : 'Solde reporté', a: this.cash }];
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
     for (const id of Object.keys(game.FOOD)) game.inv.stock[id] = save.stock?.[id] ?? MORNING_STOCK;
     for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
@@ -153,7 +155,34 @@ export class Service {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger })); } catch { /* stockage indisponible */ }
+  }
+
+  // ----- comptabilité -----
+  // Seule porte d'entrée pour changer la caisse : chaque mouvement est écrit dans le journal.
+  book(type, label, amount) {
+    const a = Math.round(amount * 100) / 100;
+    if (!a) return;
+    this.cash = Math.round((this.cash + a) * 100) / 100;
+    this.ledger.push({ d: this.day, type, label, a });
+    // journal trop long : les plus vieilles lignes sont fondues en un « solde reporté »
+    if (this.ledger.length > 260) {
+      const old = this.ledger.splice(0, 80);
+      const sum = Math.round(old.reduce((n, e) => n + e.a, 0) * 100) / 100;
+      this.ledger.unshift({ d: old[old.length - 1].d, type: 'report', label: 'Solde reporté', a: sum });
+    }
+  }
+  // Les comptes balancent quand la somme du journal égale la caisse, au cent près.
+  accounts() {
+    const sum = Math.round(this.ledger.reduce((n, e) => n + e.a, 0) * 100) / 100;
+    const days = new Map();
+    for (const e of this.ledger) {
+      if (e.type === 'report') continue;
+      const row = days.get(e.d) || { jour: e.d, recettes: 0, depenses: 0 };
+      if (e.a > 0) row.recettes += e.a; else row.depenses -= e.a;
+      days.set(e.d, row);
+    }
+    return { sum, cash: this.cash, balanced: Math.abs(sum - this.cash) < 0.005, days: [...days.values()] };
   }
 
   startDay() {
@@ -349,7 +378,8 @@ export class Service {
       return false;
     }
     const r = c.result;
-    this.cash += c.order.price + r.tip;
+    this.book('vente', `${c.order.item.name} ${c.order.size} po`, c.order.price);
+    if (r.tip) this.book('pourboire', `Pourboire (${c.order.item.name})`, r.tip);
     this.dayCash += c.order.price;
     this.dayTips += r.tip;
     this.results.push({ score: r.score });

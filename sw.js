@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // cache en repli (le jeu démarre hors ligne).
-const CACHE = 'sous-marin-v16';
+const CACHE = 'sous-marin-v17';
 const SHELL = [
   './',
   './index.html',
