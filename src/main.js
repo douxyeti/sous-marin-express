@@ -254,6 +254,7 @@ async function boot() {
     for (const s of game.sandwiches) s.update(dt);
     if (player.enabled) game.service.update(dt);
     physics.step(dt);
+    hands.show(dt);
     binLabels.update();
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);

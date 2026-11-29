@@ -38,6 +38,11 @@ export class Hands {
     this._up = new THREE.Vector3(0, 1, 0);
     this._right = new THREE.Vector3(1, 0, 0);
     this._lr = new THREE.Ray();
+    this._st = new THREE.Vector3();
+    this._sp = new THREE.Vector3();
+    this._sq = new THREE.Quaternion();
+    this._sqt = new THREE.Quaternion();
+    this._shown = null;
     this._inv = new THREE.Matrix4();
     this.physics.beforeStep = () => this.drive();
     addEventListener('wheel', (e) => {
@@ -289,36 +294,63 @@ export class Hands {
     if (sp > max) e.body.setLinvel({ x: (v.x * max) / sp, y: (v.y * max) / sp, z: (v.z * max) / sp }, true);
   }
 
+  // Où doit se trouver l'objet tenu : devant les yeux, sans traverser le décor.
+  holdTarget(e, out) {
+    if (this.pouring) {
+      // bouteille renversée juste au-dessus du point visé
+      out.copy(this.pourPoint).y += 0.15;
+      return out;
+    }
+    const r = this.aim(0, -0.12);
+    const rad = e.rad ?? 0.05, hh = e.hh ?? 0.05;
+    let d = this.dist;
+    const front = this.physics.raycast(r.origin, r.direction, d + rad + 0.02, e);
+    if (front) d = Math.max(0.3, front.toi - rad - 0.02);
+    out.copy(r.origin).addScaledVector(r.direction, d);
+    const below = this.physics.raycast({ x: out.x, y: out.y + 0.3, z: out.z }, DOWN, 0.3 + hh + 0.012, e);
+    if (below) out.y = out.y + 0.3 - below.toi + hh + 0.012;
+    return out;
+  }
+
+  // Orientation de l'objet tenu : celle de repos, tournée avec le regard (goulot vers le bas quand on presse).
+  holdQuat(e, out) {
+    out.setFromAxisAngle(this._up, this.player.yaw - Math.PI);
+    if (this.pouring) out.multiply(this._qx.setFromAxisAngle(this._right, Math.PI * 0.88));
+    return out.multiply(e.home.q);
+  }
+
+  // Appelé à chaque IMAGE, après la physique : l'objet tenu est dessiné dans la main, bien fluide,
+  // quelle que soit la cadence de l'écran. Bloqué par un obstacle, on montre sa vraie position.
+  show(dt) {
+    const e = this.held;
+    if (!e || e.dead) { this._shown = null; return; }
+    const target = this.holdTarget(e, this._st);
+    if (target.distanceToSquared(e.p1) > 0.18 * 0.18) { this._shown = null; return; }
+    if (this._shown !== e) {
+      this._shown = e;
+      this._sp.copy(e.mesh.position);
+      this._sq.copy(e.mesh.quaternion);
+    }
+    const k = 1 - Math.exp(-24 * dt);
+    this._sp.lerp(target, k);
+    this._sq.slerp(this.holdQuat(e, this._sqt), k);
+    e.mesh.position.copy(this._sp);
+    e.mesh.quaternion.copy(this._sq);
+  }
+
   // Appelé à chaque pas physique : ramène l'objet tenu devant les yeux, sans traverser le décor.
   drive() {
     const e = this.held;
     if (!e) return;
     if (e.dead) { this.held = null; return; }
-    const r = this.aim(0, -0.12);
-    const rad = e.rad ?? 0.05, hh = e.hh ?? 0.05;
-    let target;
-    if (this.pouring) {
-      // bouteille renversée juste au-dessus du point visé
-      target = this._v.copy(this.pourPoint);
-      target.y += 0.15;
-    } else {
-      let d = this.dist;
-      const front = this.physics.raycast(r.origin, r.direction, d + rad + 0.02, e);
-      if (front) d = Math.max(0.3, front.toi - rad - 0.02);
-      target = this._v.copy(r.origin).addScaledVector(r.direction, d);
-      const below = this.physics.raycast({ x: target.x, y: target.y + 0.3, z: target.z }, DOWN, 0.3 + hh + 0.012, e);
-      if (below) target.y = target.y + 0.3 - below.toi + hh + 0.012;
-    }
+    const target = this.holdTarget(e, this._v);
     const p = e.body.translation();
     let vx = (target.x - p.x) * 20, vy = (target.y - p.y) * 20, vz = (target.z - p.z) * 20;
     const sp = Math.hypot(vx, vy, vz), max = 9;
     if (sp > max) { vx *= max / sp; vy *= max / sp; vz *= max / sp; }
     e.body.setLinvel({ x: vx, y: vy, z: vz }, true);
 
-    // orientation : celle de repos de l'objet, tournée avec le regard (goulot vers le bas quand on presse)
-    this._qt.setFromAxisAngle(this._up, this.player.yaw - Math.PI);
-    if (this.pouring) this._qt.multiply(this._qx.setFromAxisAngle(this._right, Math.PI * 0.88));
-    this._qt.multiply(e.home.q);
+    this.holdQuat(e, this._qt);
     const c = e.body.rotation();
     this._q.set(-c.x, -c.y, -c.z, c.w).premultiply(this._qt); // erreur = cible × inverse(actuelle)
     if (this._q.w < 0) this._q.set(-this._q.x, -this._q.y, -this._q.z, -this._q.w);

@@ -39,6 +39,7 @@ export class BinLabels {
 
   update() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
+    cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)
     for (const it of this.items) {
       if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
       const d = it.world.distanceTo(cam.position);

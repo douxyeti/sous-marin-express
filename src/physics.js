@@ -1,5 +1,6 @@
 // Enveloppe autour de Rapier : monde physique, corps dynamiques, lancer de rayon.
 import RAPIER from '../vendor/rapier.es.js';
+import * as THREE from 'three';
 
 const STEP = 1 / 60;
 
@@ -67,6 +68,8 @@ export class Physics {
       label: info.label || 'Objet',
       kind: info.kind || 'objet',
       home: { p: p.clone(), q: q.clone() },
+      // état avant / après le dernier pas physique, pour lisser l'affichage entre les deux
+      p0: p.clone(), p1: p.clone(), q0: q.clone(), q1: q.clone(),
       ...info,
     };
     this.ents.push(ent);
@@ -80,6 +83,10 @@ export class Physics {
     ent.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
     ent.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     ent.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    ent.p0.set(p.x, p.y + 0.02, p.z);
+    ent.p1.copy(ent.p0);
+    ent.q0.copy(q);
+    ent.q1.copy(q);
   }
 
   step(dt) {
@@ -88,20 +95,30 @@ export class Physics {
     while (this.acc >= STEP && n < 4) {
       if (this.beforeStep) this.beforeStep(STEP);
       this.world.step();
+      for (const e of this.ents) {
+        const t = e.body.translation(), r = e.body.rotation();
+        e.p0.copy(e.p1);
+        e.q0.copy(e.q1);
+        e.p1.set(t.x, t.y, t.z);
+        e.q1.set(r.x, r.y, r.z, r.w);
+      }
       this.acc -= STEP;
       n++;
     }
     if (n === 4) this.acc = 0;
+    const a = Math.min(1, this.acc / STEP); // où l'on se trouve entre deux pas
     for (const e of this.ents) {
-      const t = e.body.translation();
+      const t = e.p1;
       // objet tombé hors du monde : retour à sa place
-      if (t.y < -3 || Math.abs(t.x) > 12 || Math.abs(t.z) > 12) {
-        this.reset(e);
-        continue;
+      if (t.y < -3 || Math.abs(t.x) > 12 || Math.abs(t.z) > 12) this.reset(e);
+      // un saut brusque (téléportation, rangement) ne se lisse pas
+      if (e.p0.distanceToSquared(e.p1) > 0.09) {
+        e.mesh.position.copy(e.p1);
+        e.mesh.quaternion.copy(e.q1);
+      } else {
+        e.mesh.position.lerpVectors(e.p0, e.p1, a);
+        e.mesh.quaternion.slerpQuaternions(e.q0, e.q1, a);
       }
-      const r = e.body.rotation();
-      e.mesh.position.set(t.x, t.y, t.z);
-      e.mesh.quaternion.set(r.x, r.y, r.z, r.w);
     }
   }
 
