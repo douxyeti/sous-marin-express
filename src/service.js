@@ -129,6 +129,7 @@ export class Service {
     this.best = save.best || 0;
     this.ticketEl = document.getElementById('ticket');
     this.statsEl = document.getElementById('stats');
+    this.ticketEl.addEventListener('click', () => this.ticketEl.classList.toggle('open'));
     // écran de caisse vivant
     this.posCanvas = document.createElement('canvas');
     this.posCanvas.width = 512;
@@ -377,6 +378,7 @@ export class Service {
       else tip = 'Ferme le dessus du pain';
       html += `</ul><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
+    html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
     if (html !== this.ticketHtml) {
       this.ticketHtml = html;
       this.ticketEl.innerHTML = html;

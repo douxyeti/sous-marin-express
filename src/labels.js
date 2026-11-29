@@ -45,7 +45,7 @@ export class BinLabels {
       const p = this.v.copy(it.world).project(cam);
       const on = d < MAX_DIST && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
       if (on) {
-        const k = Math.max(0.72, Math.min(1.25, 1.25 / d)); // plus on est près, plus c'est gros
+        const k = Math.max(this.game.quality?.small ? 0.95 : 0.72, Math.min(1.25, 1.25 / d)); // plus on est près, plus c'est gros
         it.el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, ${it.above ? `calc(-100% - ${it.lift || 0}px)` : '0'}) scale(${k.toFixed(2)})`;
       }
       if (on !== it.shown) {

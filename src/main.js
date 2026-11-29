@@ -111,8 +111,12 @@ async function boot() {
     composer?.setSize(w, h);
     camera.aspect = w / h;
     // écran très large (téléphone couché) : on limite le champ horizontal pour ne pas déformer les bords
-    const maxH = (2 * Math.atan(Math.tan((96 * Math.PI) / 360) / (w / h)) * 180) / Math.PI;
-    camera.fov = w < h ? 84 : Math.min(68, maxH);
+    // Petit écran (téléphone) : champ plus serré, donc tout paraît environ 1,6 fois plus gros.
+    const small = coarse || Math.min(w, h) < 520;
+    quality.small = small;
+    document.body.classList.toggle('small-screen', small);
+    const maxH = (2 * Math.atan(Math.tan(((small ? 66 : 96) * Math.PI) / 360) / (w / h)) * 180) / Math.PI;
+    camera.fov = w < h ? (small ? 62 : 84) : Math.min(68, maxH);
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
@@ -179,6 +183,7 @@ async function boot() {
   });
   game.service = new Service(game);
   const hands = (game.hands = new Hands(game));
+  game.quality = quality;
   const binLabels = new BinLabels(game);
   player.onTap = (x, y) => hands.tap(x, y);
   player.onPress = (x, y) => hands.press(x, y);

@@ -6,7 +6,7 @@ import { loafGeometry } from './props.js';
 
 export const COUNTER_TOP = 0.92;
 // Zone où l'employé peut marcher (allée entre les deux comptoirs).
-export const WALK = { x0: -3.25, x1: 3.3, z0: -2.72, z1: -2.03 };
+export const WALK = { x0: -3.25, x1: 3.3, z0: -2.72, z1: -1.97 };
 export const BIN_TILT = 0.3; // inclinaison des bacs vers l'employé (radians)
 
 // Boîte dont les UV suivent les dimensions réelles : 1 unité de texture = `tex` mètres.
