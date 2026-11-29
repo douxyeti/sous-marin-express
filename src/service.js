@@ -1,9 +1,13 @@
 // Le service : clients qui entrent, commandes, patience, note, caisse, journée et sauvegarde.
 import * as THREE from 'three';
 import { showBinLevel } from './food.js';
+import { refreshMenuPrices } from './textures.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
 
 const SAVE_KEY = 'sous-marin-express.v1';
+// Achalandage selon le jour : calme en début de semaine, fort le vendredi et le samedi.
+const WEEK = [['Lundi', 0.7], ['Mardi', 0.8], ['Mercredi', 0.9], ['Jeudi', 1.0], ['Vendredi', 1.4], ['Samedi', 1.5], ['Dimanche', 1.1]];
+const BASE_CLIENTS = 7;
 const MORNING_STOCK = 24; // morceaux par bac le tout premier jour ; ensuite, c'est au joueur de commander
 const START_CASH = 60;
 const LANE = 0.9; // couloir de la salle, parallèle au comptoir
@@ -58,8 +62,8 @@ function makeFigure() {
 }
 
 // ---------- commande ----------
-function makeOrder(day) {
-  const item = pickOne(MENU);
+function makeOrder(day, svc, forced) {
+  const item = forced || pickOne(MENU);
   const size = Math.random() < 0.7 ? 6 : 12, k = size / 6;
   const bread = pickOne(BREADS);
   const cheeseName = Math.random() < 0.85 ? pickOne(FROMAGES) : null;
@@ -71,7 +75,7 @@ function makeOrder(day) {
   for (const [id, n] of Object.entries(RECIPES[item.id])) needs[id] = n * k;
   if (cheeseName) needs[CHEESE_ID[cheeseName]] = CHEESE_PORTION * k;
   for (const id of vegIds.slice(0, nVeg)) needs[id] = VEG_PORTION[id] * k;
-  return { item, size, bread, toasted, needs, sauces, sauceMin: SAUCE_MIN * k, price: size === 6 ? item.p6 : item.p12 };
+  return { item, size, bread, toasted, needs, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
 }
 
 // Note sur 100 et liste de ce qui cloche.
@@ -132,6 +136,8 @@ export class Service {
     this.day = save.day || 1;
     this.cash = save.cash ?? START_CASH; // un fonds de départ pour la première commande
     this.best = save.best || 0;
+    this.prices = { ...(save.prices || {}) }; // prix de vente du 6 pouces, par sous-marin
+    this.sales = save.sales || {}; // ventes et refus depuis le dernier changement de prix
     this.savedCrates = save.crates || [];
     this.savedPrep = save.prep || null; // planche et bacs préparés // caisses livrées mais pas encore vidées
     // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
@@ -165,13 +171,14 @@ export class Service {
     m.needsUpdate = true;
     this.posShown = '';
     this.drawPos();
+    if (Object.keys(this.prices).length) this.refreshMenus();
   }
 
   load() {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep })); } catch { /* stockage indisponible */ }
   }
 
   // ----- comptabilité -----
@@ -201,8 +208,60 @@ export class Service {
     return { sum, cash: this.cash, balanced: Math.abs(sum - this.cash) < 0.005, days: [...days.values()] };
   }
 
+  // ----- semaine -----
+  weekday(day) {
+    const [name, factor] = WEEK[(day - 1) % 7];
+    return { name, factor };
+  }
+  forecast(day) {
+    return Math.round(BASE_CLIENTS * this.weekday(day).factor);
+  }
+
+  // ----- prix de vente, fixés par le joueur -----
+  priceOf(item, size = 6) {
+    const p6 = this.prices[item.id] ?? item.p6;
+    return size === 6 ? p6 : Math.round(p6 * (item.p12 / item.p6) * 100) / 100;
+  }
+  setPrice(id, p6) {
+    const p = Math.max(1, Math.min(30, Math.round(p6 * 4) / 4)); // par tranches de 25 cents
+    if (p === this.prices[id]) return;
+    this.prices[id] = p;
+    this.sales[id] = { v: 0, r: 0 }; // on recompte ventes et refus à partir de ce nouveau prix
+    this.refreshMenus();
+    this.save();
+  }
+  refreshMenus() {
+    refreshMenuPrices(this.game.T, MENU.map((m) => ({ ...m, p6: this.priceOf(m, 6), p12: this.priceOf(m, 12) })));
+  }
+  count(id, key) {
+    const s = this.sales[id] || (this.sales[id] = { v: 0, r: 0 });
+    s[key]++;
+  }
+  // Le client lit le menu en arrivant au comptoir. Trop cher pour lui : il prend moins cher, ou il repart.
+  acceptsPrice(c) {
+    const fits = (item) => this.priceOf(item, c.order.size) <= (c.order.size === 6 ? item.p6 : item.p12) * c.budget + 0.05;
+    if (fits(c.order.item)) return true;
+    this.count(c.order.item.id, 'r');
+    const wanted = c.order.item.name;
+    const cheaper = MENU.filter((m) => m !== c.order.item && fits(m));
+    if (cheaper.length && Math.random() < 0.6) {
+      c.order = makeOrder(this.day, this, cheaper[Math.floor(Math.random() * cheaper.length)]);
+      this.game.msg(`Client ${c.slot + 1} : « ${wanted}, c’est trop cher. Je vais prendre autre chose. »`);
+      this.save();
+      return true;
+    }
+    c.fig?.setMood(-1);
+    this.line.splice(this.line.indexOf(c), 1);
+    this.leaving.push(c);
+    this.results.push({ score: 0, left: true, price: true });
+    this.game.sound?.play('decu');
+    this.game.msg(`Un client repart : « ${wanted}, c’est trop cher ! »`);
+    this.save();
+    return false;
+  }
+
   startDay() {
-    this.total = Math.min(10, 4 + this.day);
+    this.total = this.forecast(this.day);
     this.spawned = 0;
     this.results = [];
     this.dayCash = 0;
@@ -211,7 +270,7 @@ export class Service {
     this.spawnIn = 2.5;
     this.running = true;
     this.setOpen(false);
-    this.game.msg(`Jour ${this.day} : le resto est fermé. Va retourner la pancarte de la porte.`);
+    this.game.msg(`${this.weekday(this.day).name}, jour ${this.day} : environ ${this.total} clients attendus. Le resto est fermé.`);
   }
 
   // ----- pancarte de la porte -----
@@ -244,12 +303,14 @@ export class Service {
   }
 
   spawn() {
-    const order = makeOrder(this.day);
+    const order = makeOrder(this.day, this);
     // vrai modèle humain ; le personnage simplifié ne sert que si les modèles n'ont pas pu être chargés
     const fig = this.game.people ? this.game.people.make() : null;
     const group = fig ? fig.group : makeFigure();
     group.position.set(DOOR.x, 0, DOOR.z);
-    const c = { group, fig, hit: fig ? fig.hit : group, order, state: 'entre', phase: Math.random() * 6, result: null, slot: null, sandwich: null, readyAt: null };
+    // budget : ce client accepte de payer de 100 % à 150 % du prix habituel
+    const budget = 1 + Math.random() * 0.5;
+    const c = { group, fig, hit: fig ? fig.hit : group, order, budget, state: 'entre', phase: Math.random() * 6, result: null, slot: null, sandwich: null, readyAt: null };
     // temps généreux : 7 minutes pour un 6 pouces, 10 pour un 12 pouces
     c.patienceMax = (order.size === 6 ? 420 : 600) * Math.max(0.75, 1 - (this.day - 1) * 0.04);
     c.patience = c.patienceMax;
@@ -317,7 +378,7 @@ export class Service {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) {
         this.spawn();
-        this.spawnIn = 14 + Math.random() * 10;
+        this.spawnIn = (14 + Math.random() * 10) / this.weekday(this.day).factor; // jour occupé : ils arrivent plus vite
       }
     }
     // places libres au comptoir : attribuées dans l'ordre d'arrivée, 3 clients servis en même temps
@@ -344,6 +405,7 @@ export class Service {
       const arrived = this.walk(c, gx, gz, dt);
       if (arrived) c.group.rotation.y = Math.PI; // face à l'employé
       if (!waiting && arrived && c.state === 'entre') {
+        if (!this.acceptsPrice(c)) continue; // trop cher : il est reparti
         c.state = 'commande';
         this.game.msg(`Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
       }
@@ -432,6 +494,7 @@ export class Service {
     this.dayCash += c.order.price;
     this.dayTips += r.tip;
     this.results.push({ score: r.score });
+    this.count(c.order.item.id, 'v');
     this.game.sound?.play('caisse');
     this.line.splice(this.line.indexOf(c), 1);
     this.leaving.push(c);
@@ -447,6 +510,7 @@ export class Service {
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
+      tropCher: this.results.filter((r) => r.price).length,
       ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
@@ -459,7 +523,7 @@ export class Service {
   // ----- billet de commande, mis à jour en direct -----
   drawTicket() {
     const c = this.active;
-    if (this.running) this.statsEl.textContent = `Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
+    if (this.running) this.statsEl.textContent = `${this.weekday(this.day).name} · Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
     if (!c || (c.state === 'entre' && this.atCounter().length < 2)) {
       // resto fermé, personne en salle : on rappelle quoi faire
       if (!this.open && this.running && !this.line.length && !this.spawned) {

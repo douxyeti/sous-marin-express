@@ -250,9 +250,9 @@ async function boot() {
   // fin de journée : bilan sur l'écran de pause
   game.onDayEnd = (s) => {
     summaryEl.innerHTML =
-      `<h2>Bilan du jour ${s.jour}</h2><dl>` +
+      `<h2>Bilan du jour ${s.jour}</h2><p class="demain">Demain : ${game.service.weekday(s.jour + 1).name}, environ ${game.service.forecast(s.jour + 1)} clients.</p><dl>` +
       `<dt>Clients servis</dt><dd>${s.servis} / ${s.clients}</dd>` +
-      `<dt>Partis sans être servis</dt><dd>${s.partis}</dd>` +
+      `<dt>Partis sans être servis</dt><dd>${s.partis}${s.tropCher ? ` (dont ${s.tropCher} pour le prix)` : ''}</dd>` +
       `<dt>Note moyenne</dt><dd>${s.noteMoyenne} %</dd>` +
       `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
       `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +

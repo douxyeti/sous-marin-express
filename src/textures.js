@@ -426,6 +426,14 @@ function paperTex() {
   return { c };
 }
 
+// Réimprime les deux panneaux de sous-marins avec les prix du moment.
+export function refreshMenuPrices(T, items) {
+  [['Les classiques', items.slice(0, 4)], ['Les grillés', items.slice(4, 8)]].forEach(([title, list], i) => {
+    T.menus[i].image = menuSubs(title, list).c;
+    T.menus[i].needsUpdate = true;
+  });
+}
+
 export function makeTextures(maxAniso) {
   const aniso = Math.min(8, maxAniso || 1);
   const mk = (canvas, data = false) => {

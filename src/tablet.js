@@ -23,6 +23,13 @@ export class Tablet {
     this.isOpen = false;
     this.tab = 'inv';
     this.accEl = document.getElementById('tab-accounts');
+    this.accEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-price]');
+      if (!b) return;
+      const it = MENU.find((m) => m.id === b.dataset.price);
+      this.game.service.setPrice(it.id, this.game.service.priceOf(it, 6) + Number(b.dataset.d));
+      this.render();
+    });
     for (const b of document.querySelectorAll('#tablet .tabs button'))
       b.addEventListener('click', () => { this.tab = b.dataset.tab; this.render(); });
     document.getElementById('tab-close').addEventListener('click', () => this.close());
@@ -113,7 +120,8 @@ export class Tablet {
     html += '</table><h3>Prix de revient <small>sous-marin de 6 pouces</small></h3><table><tr><th>Sous-marin</th><th>Ingrédients</th><th>Prix de vente</th><th>Marge</th></tr>';
     for (const it of MENU) {
       const c = this.costOf(it);
-      html += `<tr><td>${it.name}</td><td>${prix(c)}</td><td>${prix(it.p6)}</td><td>${money(it.p6 - c)}</td></tr>`;
+      const p = svc.priceOf(it, 6);
+      html += `<tr><td>${it.name}</td><td>${prix(c)}</td><td>${prix(p)}</td><td>${money(p - c)}</td></tr>`;
     }
     html += '</table><h3>Journal</h3><table><tr><th>Jour</th><th>Mouvement</th><th></th><th>Montant</th></tr>';
     const TYPE = { vente: 'Vente', pourboire: 'Pourboire', achat: 'Achat', report: 'Report', salaire: 'Salaire' };
@@ -123,12 +131,37 @@ export class Tablet {
     this.accEl.innerHTML = html;
   }
 
+  renderPrices() {
+    const svc = this.game.service;
+    let html = '<p class="aide">Tu fixes le prix du 6 pouces ; le 12 pouces suit. Un client repart si c’est trop cher pour lui.</p>';
+    html += '<table><tr><th>Sous-marin</th><th>Coût</th><th>Ton prix (6 po)</th><th>12 po</th><th>Marge</th><th>Ventes</th><th>Refus</th></tr>';
+    for (const it of MENU) {
+      const p = svc.priceOf(it, 6), c = this.costOf(it), s = svc.sales[it.id] || { v: 0, r: 0 };
+      const avis = s.r > s.v && s.r >= 2 ? '<i class="neg">trop cher : baisse</i>' : s.r === 0 && s.v >= 3 ? '<i class="pos">se vend bien</i>' : '';
+      html += `<tr><td>${it.name}${avis ? '<br>' + avis : ''}</td><td>${prix(c)}</td>` +
+        `<td class="qte"><button type="button" data-price="${it.id}" data-d="-0.25" aria-label="Moins cher">−</button><b>${prix(p)}</b>` +
+        `<button type="button" data-price="${it.id}" data-d="0.25" aria-label="Plus cher">+</button></td>` +
+        `<td>${prix(svc.priceOf(it, 12))}</td><td><b class="${p - c < 0 ? 'neg' : 'pos'}">${prix(p - c)}</b></td><td>${s.v}</td><td>${s.r}</td></tr>`;
+    }
+    html += '</table><p class="aide">Ventes et refus sont comptés depuis ton dernier changement de prix. Prix conseillé de départ : celui affiché à l’ouverture du jeu.</p>';
+    this.accEl.innerHTML = html;
+  }
+
+  // Bandeau de prévision : combien de clients aujourd'hui et demain.
+  forecastText() {
+    const svc = this.game.service, d = svc.day, a = svc.weekday(d), b = svc.weekday(d + 1);
+    const week = [0, 1, 2, 3, 4, 5, 6].map((k) => `${svc.weekday(d + k).name.slice(0, 3)} ${svc.forecast(d + k)}`).join(' · ');
+    return `<b>${a.name}</b> : environ ${svc.forecast(d)} clients · <b>Demain ${b.name.toLowerCase()}</b> : environ ${svc.forecast(d + 1)}<br><small>7 jours : ${week}</small>`;
+  }
+
   render() {
     const g = this.game, svc = g.service;
     this.cashEl.textContent = `Caisse : ${prix(svc.cash)}`;
     this.el.dataset.tab = this.tab;
     for (const b of document.querySelectorAll('#tablet .tabs button')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    document.getElementById('tab-forecast').innerHTML = this.forecastText();
     if (this.tab === 'acc') { this.renderAccounts(); return; }
+    if (this.tab === 'prix') { this.renderPrices(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {
       html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${CASE_SIZE}</small></h3>`;

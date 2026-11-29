@@ -345,6 +345,18 @@ body.small-screen #update { font-size: 16px; padding: 13px 18px; }
 #tab-accounts { display: none; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; flex: 1; min-height: 0; padding: 10px 14px 14px; }
 #tablet[data-tab="acc"] #tab-accounts { display: block; }
 #tablet[data-tab="acc"] .cols, #tablet[data-tab="acc"] #tab-list, #tablet[data-tab="acc"] footer { display: none; }
+#tablet[data-tab="prix"] #tab-accounts { display: block; }
+#tablet[data-tab="prix"] .cols, #tablet[data-tab="prix"] #tab-list, #tablet[data-tab="prix"] footer { display: none; }
+#tab-forecast { margin: 0; padding: 8px 14px; background: #2f3a46; font-size: 14px; line-height: 1.45; }
+#tab-forecast small { opacity: .75; }
+#tab-accounts .aide { margin: 0 0 8px; font-size: 13px; opacity: .8; }
+#tab-accounts td.qte { display: flex; align-items: center; gap: 6px; justify-content: flex-start; }
+#tab-accounts td.qte button { width: 40px; height: 36px; border: 0; border-radius: 9px; background: #2a323c; color: var(--cream); font-size: 21px; line-height: 1; cursor: pointer; }
+#tab-accounts td.qte b { min-width: 62px; text-align: center; }
+#tab-accounts i { font-style: normal; font-size: 12px; }
+#tab-accounts i.neg { color: #ff8a7a; }
+#tab-accounts i.pos { color: #7fd49a; }
+#summary .demain { margin: 0 0 10px; text-align: center; font-size: 14px; color: var(--cream); opacity: .9; }
 #tab-accounts .cartes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #tab-accounts .cartes div { padding: 9px 10px; border-radius: 10px; background: #222a33; }
 #tab-accounts .cartes span { display: block; font-size: 12px; opacity: .7; margin-bottom: 3px; }
