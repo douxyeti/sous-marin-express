@@ -150,7 +150,13 @@ export class Hands {
             : { text: 'Emballer', run: () => s.wrap() };
         }
       }
+      if (h.kind === 'caisse' && t?.bin) {
+        return t.bin.item === h.food
+          ? { text: `Vider la caisse : ${h.food.name}`, run: () => { this.letGo(); g.delivery.empty(h); } }
+          : { text: `Mauvais bac`, run: () => g.msg(`Cette caisse va dans le bac « ${h.food.name} ».`) };
+      }
       if (t?.tag?.type === 'poubelle') {
+        if (h.kind === 'caisse') return { text: 'Jeter la caisse', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
         if (h.kind === 'sandwich') return { text: 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
         if (h.kind === 'pain') return { text: 'Jeter le pain', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); } };
         return { text: 'Pas à la poubelle', run: () => g.msg('Cet objet ne va pas à la poubelle.') };
@@ -398,6 +404,7 @@ export class Hands {
     this.crossEl.classList.toggle('hot', !!text);
     let hint = '';
     if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
+    else if (this.held?.kind === 'caisse') hint = `Porte la caisse au bac « ${this.held.food.name} » et touche le bac`;
     else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';

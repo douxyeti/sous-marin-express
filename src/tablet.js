@@ -170,14 +170,14 @@ export class Tablet {
     this.render();
   }
 
-  // PROVISOIRE jusqu'à l'étape « livraison » : la commande arrive directement dans les bacs.
+  // Le livreur dépose les caisses à la porte d'entrée : à toi d'aller les chercher.
   deliver() {
     const g = this.game, p = this.pending;
     if (!p) return;
     this.pending = null;
-    for (const [id, n] of Object.entries(p.items)) g.inv.add(id, n);
+    const n = g.delivery.arrive(p.items);
     g.sound.play('clochette');
-    g.msg('Livraison arrivée : les bacs sont regarnis.');
+    g.msg(`Livraison : ${n} caisse${n > 1 ? 's' : ''} à la porte d’entrée. Va les chercher.`);
     g.service.save();
     if (this.isOpen) this.render();
   }

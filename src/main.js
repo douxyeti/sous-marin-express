@@ -18,6 +18,7 @@ import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
+import { Delivery } from './delivery.js';
 import { initUpdates } from './update.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
@@ -205,6 +206,8 @@ async function boot() {
   game.service = new Service(game);
   game.coarse = coarse;
   game.tablet = new Tablet(game);
+  game.delivery = new Delivery(game);
+  game.delivery.restore(game.service.savedCrates);
   const hands = (game.hands = new Hands(game));
   game.quality = quality;
   const binLabels = new BinLabels(game);
