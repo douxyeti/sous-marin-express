@@ -265,6 +265,19 @@ export class Sandwich {
     paper.position.y = h / 2 - RY_BOT;
     paper.castShadow = paper.receiveShadow = true;
     this.group.add(paper);
+    this.paper = paper;
+    this.game.sound?.play('papier');
+    this.relabel();
+    return true;
+  }
+
+  // Déballer : le papier s'enlève, le sous-marin réapparaît fermé (on peut ensuite le rouvrir).
+  unwrap() {
+    if (!this.wrapped) return false;
+    this.wrapped = false;
+    this.paper?.removeFromParent();
+    this.paper = null;
+    for (const c of [this.base, this.layers, this.sauceMesh, this.lidPivot]) c.visible = true;
     this.game.sound?.play('papier');
     this.relabel();
     return true;

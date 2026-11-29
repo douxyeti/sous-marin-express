@@ -284,7 +284,8 @@ export class Hands {
   // Rouvrir le sous-marin fermé qu'on tient en main.
   reopen() {
     const s = this.held?.sandwich;
-    if (s && !s.open && !s.wrapped) s.toggleLid();
+    if (s?.wrapped) s.unwrap(); // un oubli : on déballe, puis on peut rouvrir le pain
+    else if (s && !s.open) s.toggleLid();
     this.refresh();
   }
 
@@ -414,7 +415,8 @@ export class Hands {
     this.handEl.textContent = this.item ? `En main : ${inHand} × ${this.count}` : inHand ? `En main : ${inHand}  ✕` : '';
     // un pain fermé par erreur peut être rouvert tant qu'il n'est pas emballé
     const sw = this.held?.sandwich;
-    this.reopenEl.classList.toggle('on', !!sw && !sw.open && !sw.wrapped);
+    this.reopenEl.classList.toggle('on', !!sw && !sw.open);
+    if (sw) this.reopenEl.textContent = sw.wrapped ? 'Déballer' : 'Rouvrir le pain';
     this.handEl.classList.toggle('on', !!inHand);
     const text = this.act?.text || '';
     this.labelEl.textContent = text;
@@ -428,7 +430,7 @@ export class Hands {
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
     if (this.held && !free) hint += ' · Q : lâcher';
-    if (this.reopenEl.classList.contains('on') && !free) hint += ' · R : rouvrir le pain';
+    if (this.reopenEl.classList.contains('on') && !free) hint += this.held?.sandwich?.wrapped ? ' · R : déballer' : ' · R : rouvrir le pain';
     this.hintEl.textContent = hint;
   }
 }
