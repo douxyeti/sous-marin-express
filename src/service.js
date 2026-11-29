@@ -171,7 +171,8 @@ export class Service {
     const group = fig ? fig.group : makeFigure();
     group.position.set(DOOR.x, 0, DOOR.z);
     const c = { group, fig, hit: fig ? fig.hit : group, order, state: 'entre', phase: Math.random() * 6, result: null };
-    c.patienceMax = (order.size === 6 ? 170 : 240) * Math.max(0.65, 1 - (this.day - 1) * 0.05);
+    // temps généreux : 7 minutes pour un 6 pouces, 10 pour un 12 pouces
+    c.patienceMax = (order.size === 6 ? 420 : 600) * Math.max(0.75, 1 - (this.day - 1) * 0.04);
     c.patience = c.patienceMax;
     c.hit.userData.owner = { customer: c };
     this.game.scene.add(group);
@@ -246,7 +247,8 @@ export class Service {
         c.state = 'commande';
         this.game.msg(`Client : « ${c.order.item.name}, ${c.order.size} pouces. »`);
       }
-      if (c.state === 'commande' || (!first && arrived)) c.patience -= dt * (first ? 1 : 0.35);
+      if (c.state === 'commande' || (!first && arrived)) c.patience -= dt * (first ? 1 : 0.15);
+      c.fig?.setMood(this.mood(c));
       if (c.patience <= 0 && c.state !== 'paie') this.walkOut(c);
     });
     // départs
@@ -261,7 +263,15 @@ export class Service {
     this.drawPos();
   }
 
+  // Humeur de −1 (fâché) à +1 (ravi) : selon la note une fois servi, selon la patience avant.
+  mood(c) {
+    if (c.result) return c.result.score >= 80 ? 1 : c.result.score >= 60 ? 0.4 : -1;
+    const r = c.patience / c.patienceMax;
+    return r > 0.5 ? 0.15 : r > 0.2 ? 0.15 - ((0.5 - r) / 0.3) * 0.85 : -1;
+  }
+
   walkOut(c) {
+    c.fig?.setMood(-1);
     this.line.splice(this.line.indexOf(c), 1);
     this.leaving.push(c);
     this.results.push({ score: 0, left: true });

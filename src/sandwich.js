@@ -169,10 +169,30 @@ export class Sandwich {
     m.rotation.set((Math.random() - 0.5) * 0.12, Math.random() * 6.28, (Math.random() - 0.5) * 0.12);
     this.layers.add(m);
     this.cells(lx, lz, def.r * 0.75, (k) => (this.hmap[k] = y + def.t));
-    this.pieces.push({ id: def.id, cat: def.cat, x: lx, z: lz });
+    this.pieces.push({ id: def.id, cat: def.cat, x: lx, z: lz, def, mesh: m });
     if (def.cat === 'fromage') this.cheese.push(m);
     this.applyToast();
     this.game.sound?.play('pose');
+    return true;
+  }
+
+  // ----- retirer un morceau posé par erreur ; ceux du dessus redescendent -----
+  pieceOf(mesh) {
+    return this.pieces.find((p) => p.mesh === mesh) || null;
+  }
+  removePiece(piece) {
+    const i = this.pieces.indexOf(piece);
+    if (i < 0 || !this.open || this.wrapped) return false;
+    this.pieces.splice(i, 1);
+    piece.mesh.removeFromParent();
+    this.cheese = this.cheese.filter((m) => m !== piece.mesh);
+    this.hmap.fill(0);
+    for (const p of this.pieces) {
+      const y = this.heightAt(p.x, p.z, p.def.r * 0.75);
+      p.mesh.position.y = y + p.def.t / 2 + 0.0004;
+      this.cells(p.x, p.z, p.def.r * 0.75, (k) => (this.hmap[k] = y + p.def.t));
+    }
+    this.game.sound?.play('prend');
     return true;
   }
 

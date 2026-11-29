@@ -366,6 +366,13 @@ export function buildWorld({ scene, physics, T, quality }) {
     physics.staticBox(cx, h / 2, cz, w / 2, h / 2, d / 2);
   }
 
+  // poubelle, au bout du comptoir arrière
+  cyl(0.2, 0.17, 0.72, M.steel, 2.56, 0.36, -3.3, { seg: 28 });
+  cyl(0.205, 0.205, 0.03, M.blackMetal, 2.56, 0.735, -3.3, { seg: 28 });
+  cyl(0.15, 0.15, 0.006, M.black, 2.56, 0.752, -3.3, { seg: 28, cast: false });
+  physics.tag(physics.staticCylinder(2.56, 0.375, -3.3, 0.375, 0.21), { type: 'poubelle' });
+  out.trash = new THREE.Vector3(2.56, 0.78, -3.3);
+
   // porte de l'arrière-boutique
   box(0.92, 2.06, 0.05, M.doorGrey, 3.25, 1.03, -3.57);
   box(1.02, 0.06, 0.07, M.charcoal, 3.25, 2.09, -3.565, { cast: false });

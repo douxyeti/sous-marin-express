@@ -144,6 +144,11 @@ async function boot() {
       for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
       return list;
     },
+    removeSandwich(s) {
+      const i = game.sandwiches.indexOf(s);
+      if (i >= 0) game.sandwiches.splice(i, 1);
+      physics.remove(s.ent);
+    },
     // couteau sur un pain : l'ouvrir en deux moitiés prêtes à garnir
     openLoaf(ent) {
       const yaw = new THREE.Euler().setFromQuaternion(ent.mesh.quaternion, 'YXZ').y;

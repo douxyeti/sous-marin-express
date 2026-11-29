@@ -86,7 +86,7 @@ export class Hands {
       }
       if (owner?.sandwich) {
         const s = owner.sandwich;
-        best = { toi: hits[0].distance, sandwich: s, ent: s.ent, lid, world: hits[0].point.clone(), local: s.group.worldToLocal(hits[0].point.clone()) };
+        best = { toi: hits[0].distance, sandwich: s, ent: s.ent, lid, piece: s.pieceOf(hits[0].object), world: hits[0].point.clone(), local: s.group.worldToLocal(hits[0].point.clone()) };
       } else if (owner?.door) best = { toi: hits[0].distance, door: owner.door };
       else if (owner?.customer) best = { toi: hits[0].distance, customer: owner.customer };
     }
@@ -99,6 +99,7 @@ export class Hands {
     if (it) {
       if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
         return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local) && --this.count <= 0) this.setItem(null); } };
+      if (t?.tag?.type === 'poubelle') return { text: `Jeter : ${it.name}`, run: () => { this.setItem(null); g.sound.play('depose'); } };
       // le reste de la poignée retourne dans SON bac, pas ailleurs
       if (t?.bin) return t.bin.item === it
         ? { text: `Remettre : ${it.name}`, run: () => this.setItem(null) }
@@ -134,9 +135,21 @@ export class Hands {
             : { text: 'Emballer', run: () => s.wrap() };
         }
       }
+      if (t?.tag?.type === 'poubelle') {
+        if (h.kind === 'sandwich') return { text: 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
+        if (h.kind === 'pain') return { text: 'Jeter le pain', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); } };
+        return { text: 'Pas à la poubelle', run: () => g.msg('Cet objet ne va pas à la poubelle.') };
+      }
+      // sauce ou couteau : viser près de sa place le range tout seul, bien droit
+      if (h.kind === 'sauce' || h.kind === 'couteau') {
+        const p = t?.point || t?.world;
+        if (p && Math.hypot(p.x - h.home.p.x, p.z - h.home.p.z) < 0.55 && Math.abs(p.y - h.home.p.y) < 0.4)
+          return { text: `Ranger : ${h.label}`, run: () => { this.letGo(); this.physics.reset(h); g.sound.play('depose'); } };
+      }
       return { text: '', run: () => this.drop() };
     }
     if (!t) return null;
+    if (t.tag?.type === 'poubelle') return null;
     if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
     if (t.customer) return null;
     if (t.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item, HANDFUL) };
@@ -149,6 +162,7 @@ export class Hands {
       const s = t.sandwich;
       if (oven.holds(s)) return oven.open ? { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) } : null;
       if (s.open && t.lid) return { text: 'Fermer le sous-marin', run: () => s.toggleLid() };
+      if (s.open && t.piece) return { text: `Retirer : ${t.piece.def.name}`, run: () => { if (s.removePiece(t.piece)) g.msg(`Retiré : ${t.piece.def.name.toLowerCase()}`); } };
       return { text: `Prendre : ${s.ent.label}`, run: () => this.grab(s.ent, t.toi) };
     }
     if (t.ent) return { text: `Prendre : ${t.ent.label}`, run: () => this.grab(t.ent, t.toi) };
@@ -308,7 +322,7 @@ export class Hands {
     this.labelEl.classList.toggle('on', !!text);
     this.crossEl.classList.toggle('hot', !!text);
     let hint = '';
-    if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser la sauce';
+    if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
     else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';

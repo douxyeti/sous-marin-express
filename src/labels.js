@@ -32,6 +32,7 @@ export class BinLabels {
     };
     // bouteilles de sauce : l'étiquette suit la bouteille, où qu'elle soit posée
     game.props.bottles.forEach((ent, i) => tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 })); // une sur deux plus haut : les noms ne se chevauchent pas
+    tag('Poubelle', 'sauce').world.copy(game.world.trash);
     // sortes de pain : une étiquette fixe au bout de chaque rangée de la plaque
     for (const slot of game.props.slots) tag(slot.bread.short, 'pain').world.copy(slot.home).add(new THREE.Vector3(0.2, 0.05, 0));
   }
