@@ -220,10 +220,11 @@ function quartzTex() {
 
 // ---------- croûte de pain ----------
 const CRUSTS = {
-  blanc: { base: '#c98b47', light: '236,186,112', dark: '128,74,30', bits: [['250,236,205', 1600, 1.6]] },
-  ble: { base: '#9a6732', light: '190,140,84', dark: '92,56,24', bits: [['232,214,170', 420, 3.2]] },
-  herbes: { base: '#c48a42', light: '238,186,84', dark: '130,80,30', bits: [['70,112,40', 900, 2.4], ['240,190,70', 260, 5]] },
-  multigrain: { base: '#86572a', light: '170,120,70', dark: '70,42,18', bits: [['236,222,180', 380, 3.4], ['46,32,20', 380, 2.8], ['200,150,70', 260, 3]] },
+  // blanc : doré pâle, fariné · blé : brun foncé à flocons d'avoine · herbes : doré, herbes vertes et fromage gratiné · multigrain : très foncé, couvert de graines
+  blanc: { base: '#dca860', light: '246,214,150', dark: '170,112,52', bits: [['255,246,222', 2600, 1.8]] },
+  ble: { base: '#6e4420', light: '140,96,52', dark: '50,28,10', bits: [['238,222,176', 520, 6]] },
+  herbes: { base: '#cf9440', light: '244,196,90', dark: '140,86,30', bits: [['44,104,32', 2600, 3.4], ['250,176,40', 520, 11], ['255,222,120', 300, 7]] },
+  multigrain: { base: '#4c2e14', light: '110,72,38', dark: '30,16,6', bits: [['244,232,190', 900, 5.5], ['18,12,8', 800, 4.5], ['214,164,70', 700, 5]] },
 };
 
 function crustTex(spec = CRUSTS.blanc) {

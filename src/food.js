@@ -115,6 +115,8 @@ function defs() {
   add('concombres', 'Concombres', 'legume', disc(0.02, 0.003), sl({ base: '#dcebb4', rim: '#3d7a2c', rimW: 0.14, specks: [['rgba(190,214,140,.9)', 12, 3]], seed: 16, rough: 0.4 }), 0.019, 0.003, 34);
   add('oignons', 'Oignons rouges', 'legume', ring(0.02, 0.0024), std({ color: 0xc7a0cc, roughness: 0.4 }), 0.02, 0.003, 34);
   add('poivrons', 'Poivrons verts', 'legume', new THREE.TorusGeometry(0.02, 0.0036, 6, 12, Math.PI * 0.95).rotateX(Math.PI / 2), std({ color: 0x3f8a2e, roughness: 0.35 }), 0.02, 0.004, 34);
+  add('poivronsr', 'Poivrons rouges', 'legume', new THREE.TorusGeometry(0.02, 0.0036, 6, 12, Math.PI * 0.95).rotateX(Math.PI / 2), std({ color: 0xc8281e, roughness: 0.35 }), 0.02, 0.004, 34);
+  add('radis', 'Radis', 'legume', disc(0.015, 0.003), sl({ base: '#f6f1ee', rim: '#d2345a', rimW: 0.16, seed: 22, rough: 0.4 }), 0.015, 0.003, 44);
   add('olives', 'Olives noires', 'legume', ring(0.0075, 0.0036), std({ color: 0x1b1418, roughness: 0.22 }), 0.01, 0.005, 60);
   add('cornichons', 'Cornichons', 'legume', disc(0.014, 0.003), sl({ base: '#9aae4a', rim: '#4f6a1e', rimW: 0.16, specks: [['rgba(210,220,150,.8)', 8, 2]], seed: 17, rough: 0.35 }), 0.014, 0.003, 46);
   add('jalapenos', 'Jalapeños', 'legume', ring(0.011, 0.003), std({ color: 0x4f9a2e, roughness: 0.35 }), 0.012, 0.004, 46);

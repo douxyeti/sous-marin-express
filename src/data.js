@@ -14,10 +14,10 @@ export const MENU = [
 ];
 
 export const BREADS = [
-  { id: 'blanc', name: 'Blanc italien' },
-  { id: 'ble', name: 'Blé entier' },
-  { id: 'herbes', name: 'Fines herbes et fromage' },
-  { id: 'multigrain', name: 'Multigrain' },
+  { id: 'blanc', name: 'Blanc italien', short: 'Blanc', crumb: 0xffffff },
+  { id: 'ble', name: 'Blé entier', short: 'Blé entier', crumb: 0xc9a06a },
+  { id: 'herbes', name: 'Fines herbes et fromage', short: 'Herbes-fromage', crumb: 0xf2e6b0 },
+  { id: 'multigrain', name: 'Multigrain', short: 'Multigrain', crumb: 0xa98558 },
 ];
 export const PAINS = BREADS.map((b) => b.name);
 
@@ -28,7 +28,7 @@ export const BIN_LAYOUT = {
     ['bacon', 'rosbif', 'thon', 'cheddar', 'suisse', 'provolone', 'mozzarella'],
   ],
   froid2: [
-    ['laitue', 'laitue', 'tomates', 'tomates', 'concombres', 'oignons', 'poivrons', 'olives'],
+    ['laitue', 'tomates', 'concombres', 'oignons', 'poivrons', 'poivronsr', 'olives', 'radis'],
     ['cornichons', 'jalapenos', 'epinards', 'bananes', 'carottes', 'champignons', 'avocat', 'mais'],
   ],
 };
@@ -69,7 +69,7 @@ export const RECIPES = {
 export const CHEESE_PORTION = 2;
 export const VEG_PORTION = {
   laitue: 3, tomates: 3, concombres: 3, oignons: 3, poivrons: 3, olives: 4, cornichons: 3, jalapenos: 3,
-  epinards: 3, bananes: 3, carottes: 2, champignons: 3, avocat: 2, mais: 2,
+  epinards: 3, bananes: 3, carottes: 2, champignons: 3, avocat: 2, mais: 2, poivronsr: 3, radis: 3,
 };
 export const SAUCE_MIN = 10; // gouttes minimum pour un 6 pouces
 

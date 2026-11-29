@@ -2,7 +2,11 @@
 // lisible au doigt comme à la souris.
 import * as THREE from 'three';
 
-const SHORT = { bananes: 'Piments', boulettes: 'Boulettes', mozzarella: 'Mozzarella', epinards: 'Épinards', jalapenos: 'Jalapeños' };
+const SHORT = {
+  bananes: 'Piments', boulettes: 'Boulettes', mozzarella: 'Mozzarella', epinards: 'Épinards', jalapenos: 'Jalapeños',
+  poivrons: 'Poiv. verts', poivronsr: 'Poiv. rouges',
+};
+const SAUCE = { mayo: 'Mayo', moutarde: 'Moutarde', miel: 'Miel', chipotle: 'Chipotle', ranch: 'Ranch', bbq: 'BBQ', oignon: 'Oignon' };
 const MAX_DIST = 2.3;
 
 export class BinLabels {
@@ -18,17 +22,30 @@ export class BinLabels {
       const world = new THREE.Vector3(b.x, b.topY + 0.012, b.lz - b.d / 2 - 0.004).applyMatrix4(game.world.binGroup.matrixWorld);
       return { el, world, shown: false };
     });
+    const tag = (text, cls, extra) => {
+      const el = document.createElement('span');
+      el.textContent = text;
+      el.className = cls;
+      this.root.appendChild(el);
+      this.items.push({ el, world: new THREE.Vector3(), shown: false, above: true, ...extra });
+      return this.items[this.items.length - 1];
+    };
+    // bouteilles de sauce : l'étiquette suit la bouteille, où qu'elle soit posée
+    game.props.bottles.forEach((ent, i) => tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 })); // une sur deux plus haut : les noms ne se chevauchent pas
+    // sortes de pain : une étiquette fixe au bout de chaque rangée de la plaque
+    for (const slot of game.props.slots) tag(slot.bread.short, 'pain').world.copy(slot.home).add(new THREE.Vector3(0.2, 0.05, 0));
   }
 
   update() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     for (const it of this.items) {
+      if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
       const d = it.world.distanceTo(cam.position);
       const p = this.v.copy(it.world).project(cam);
       const on = d < MAX_DIST && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
       if (on) {
         const k = Math.max(0.72, Math.min(1.25, 1.25 / d)); // plus on est près, plus c'est gros
-        it.el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, 0) scale(${k.toFixed(2)})`;
+        it.el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, ${it.above ? `calc(-100% - ${it.lift || 0}px)` : '0'}) scale(${k.toFixed(2)})`;
       }
       if (on !== it.shown) {
         it.shown = on;

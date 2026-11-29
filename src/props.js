@@ -45,6 +45,7 @@ export function spawnProps({ scene, physics, T }) {
   const slots = BREADS.map((bread, i) => ({ bread, home: new THREE.Vector3(-3.05, 0.975, -0.88 + i * 0.094), ent: null, wait: 0 }));
   for (const s of slots) s.ent = out.makeLoaf(s.bread, LOAF_LEN, s.home);
 
+  out.slots = slots;
   out.update = (dt) => {
     for (const s of slots) {
       const e = s.ent;

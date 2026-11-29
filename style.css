@@ -72,6 +72,9 @@ html, body {
 #update.on { display: block; }
 #version { margin: -8px 0 12px; font-size: 12px; opacity: .6; }
 
+#binlabels span.sauce { background: rgba(40, 36, 33, .9); color: #fbf6ea; transform-origin: 50% 100%; }
+#binlabels span.pain { background: rgba(232, 176, 74, .95); transform-origin: 50% 100%; }
+
 #crosshair {
   position: absolute;
   left: 50%; top: 50%;
@@ -128,6 +131,24 @@ body.pointer-free #crosshair { display: none; }
   display: none;
 }
 #hand.on { display: block; }
+
+#reopen {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 48px);
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #2a2623;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: auto;
+  cursor: pointer;
+  display: none;
+}
+#reopen.on { display: block; }
 
 #msg {
   position: absolute;

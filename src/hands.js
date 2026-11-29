@@ -5,6 +5,7 @@ import { makePiece } from './food.js';
 
 const REACH = 2.3;
 const DOWN = { x: 0, y: -1, z: 0 };
+const HANDFUL = 10; // morceaux pris d'un coup dans un bac
 
 export class Hands {
   constructor(game) {
@@ -15,6 +16,7 @@ export class Hands {
     this.held = null; // objet physique tenu
     this.item = null; // garniture entre les doigts
     this.itemMesh = null;
+    this.count = 0; // morceaux restants dans la poignée
     this.dist = 0.6;
     this.act = null; // geste possible sur ce qu'on vise
     this.pouring = false;
@@ -26,6 +28,7 @@ export class Hands {
     this.crossEl = document.getElementById('crosshair');
     this.hintEl = document.getElementById('hint');
     this.handEl = document.getElementById('hand');
+    this.reopenEl = document.getElementById('reopen');
     this._v = new THREE.Vector3();
     this._q = new THREE.Quaternion();
     this._qt = new THREE.Quaternion();
@@ -40,11 +43,13 @@ export class Hands {
     }, { passive: true });
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyQ') this.release();
+      if (e.code === 'KeyR') this.reopen();
     });
     game.canvas.addEventListener('mousedown', (e) => {
       if (e.button === 2) this.release();
     });
     this.handEl.addEventListener('click', () => this.release());
+    this.reopenEl.addEventListener('click', () => this.reopen());
   }
 
   aim(ndcX, ndcY) {
@@ -93,8 +98,11 @@ export class Hands {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
     if (it) {
       if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
-        return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local)) this.setItem(null); } }; // un morceau à la fois
-      if (t?.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item) };
+        return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local) && --this.count <= 0) this.setItem(null); } };
+      // le reste de la poignée retourne dans SON bac, pas ailleurs
+      if (t?.bin) return t.bin.item === it
+        ? { text: `Remettre : ${it.name}`, run: () => this.setItem(null) }
+        : { text: `Remets d’abord : ${it.name}`, run: () => g.msg(`Remets d’abord ${it.name.toLowerCase()} dans son bac.`) };
       return null;
     }
     if (h) {
@@ -131,7 +139,7 @@ export class Hands {
     if (!t) return null;
     if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
     if (t.customer) return null;
-    if (t.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item) };
+    if (t.bin) return { text: `Prendre : ${t.bin.item.name}`, run: () => this.setItem(t.bin.item, HANDFUL) };
     if (t.door) return { text: oven.open ? 'Fermer le four' : 'Ouvrir le four', run: () => oven.toggle() };
     if (t.tag?.type === 'four') {
       if (oven.open && oven.sandwich) return { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) };
@@ -176,9 +184,10 @@ export class Hands {
   }
 
   // ----- garniture entre les doigts -----
-  setItem(def) {
+  setItem(def, count = 0) {
     if (this.itemMesh) this.itemMesh.removeFromParent();
     this.item = def;
+    this.count = def ? count : 0;
     this.itemMesh = null;
     if (def) {
       this.game.sound?.play('prend');
@@ -190,9 +199,16 @@ export class Hands {
     }
   }
 
+  // Rouvrir le sous-marin fermé qu'on tient en main.
+  reopen() {
+    const s = this.held?.sandwich;
+    if (s && !s.open && !s.wrapped) s.toggleLid();
+    this.refresh();
+  }
+
   // Q, clic droit ou pastille « en main » : vider la main.
   release() {
-    if (this.item) this.setItem(null);
+    if (this.item) this.game.msg(`Remets ${this.item.name.toLowerCase()} dans son bac.`);
     else if (this.held) this.drop();
     this.refresh();
   }
@@ -282,7 +298,10 @@ export class Hands {
   refresh() {
     const free = !this.player.locked;
     const inHand = this.item ? this.item.name : this.held ? this.held.label : '';
-    this.handEl.textContent = inHand ? `En main : ${inHand}  ✕` : '';
+    this.handEl.textContent = this.item ? `En main : ${inHand} × ${this.count}` : inHand ? `En main : ${inHand}  ✕` : '';
+    // un pain fermé par erreur peut être rouvert tant qu'il n'est pas emballé
+    const sw = this.held?.sandwich;
+    this.reopenEl.classList.toggle('on', !!sw && !sw.open && !sw.wrapped);
     this.handEl.classList.toggle('on', !!inHand);
     const text = this.act?.text || '';
     this.labelEl.textContent = text;
@@ -291,9 +310,10 @@ export class Hands {
     let hint = '';
     if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser la sauce';
     else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
-    else if (this.item) hint = 'Pose ce morceau sur le pain, puis retourne au bac';
+    else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
-    if (inHand && !free) hint += ' · Q : lâcher';
+    if (this.held && !free) hint += ' · Q : lâcher';
+    if (this.reopenEl.classList.contains('on') && !free) hint += ' · R : rouvrir le pain';
     this.hintEl.textContent = hint;
   }
 }

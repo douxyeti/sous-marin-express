@@ -34,15 +34,26 @@ function halfLoafGeo(len, top) {
       const p = i * W + a;
       idx.push(p, p + 1, p + W, p + 1, p + W + 1, p + W);
     }
+  // face coupée : un bord de croûte (on reconnaît la sorte de pain) autour de la mie
+  const base = pos.length / 3, IN = 0.8;
+  xs.forEach((x) => {
+    const s = scale(x), u = x / len + 0.5;
+    pos.push(x, 0, RZ * s, x, 0, RZ * s * IN, x, 0, -RZ * s * IN, x, 0, -RZ * s);
+    uv.push(u, 0, u, 0.08, u, 0.92, u, 1);
+  });
+  for (let i = 0; i < xs.length - 1; i++) {
+    const p = base + i * 4;
+    idx.push(p, p + 1, p + 4, p + 1, p + 5, p + 4, p + 2, p + 3, p + 6, p + 3, p + 7, p + 6);
+  }
   const crustCount = idx.length;
-  const base = pos.length / 3;
+  const mieBase = pos.length / 3;
   xs.forEach((x) => {
     const s = scale(x);
-    pos.push(x, 0, RZ * s, x, 0, -RZ * s);
+    pos.push(x, 0, RZ * s * IN, x, 0, -RZ * s * IN);
     uv.push(x * 6, 0, x * 6, 0.5);
   });
   for (let i = 0; i < xs.length - 1; i++) {
-    const p = base + i * 2;
+    const p = mieBase + i * 2;
     idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
   }
   const g = new THREE.BufferGeometry();
@@ -77,6 +88,7 @@ export class Sandwich {
     this.cheese = [];
     this.meltMats = new Map();
 
+    this.crumbTint = new THREE.Color(bread.crumb ?? 0xffffff); // mie plus foncée pour les pains bruns
     const tex = T.crusts[bread.id];
     this.crust = new THREE.MeshStandardMaterial({ map: tex.map, bumpMap: tex.bump, bumpScale: 1.4, roughness: 0.86, side: THREE.DoubleSide });
     this.crumb = new THREE.MeshStandardMaterial({ map: T.crumb, roughness: 0.95, side: THREE.DoubleSide });
@@ -115,6 +127,7 @@ export class Sandwich {
     this.ent = physics.addBody(g, [shape], { kind: 'sandwich', sandwich: this, label: '', hh: 0.03, rad: 0.05 });
     this.relabel();
     this.applyLid();
+    this.applyToast();
   }
 
   relabel() {
@@ -193,7 +206,7 @@ export class Sandwich {
     const t = clamp(this.toast, 0, 1), burn = clamp((this.toast - 1.15) / 0.55, 0, 1);
     const mix = (a, b, c) => (a + (b - a) * t) * (1 - burn) + c * burn;
     this.crust.color.setRGB(mix(1, 0.74, 0.1), mix(1, 0.58, 0.07), mix(1, 0.4, 0.05));
-    this.crumb.color.setRGB(mix(1, 0.9, 0.12), mix(1, 0.7, 0.08), mix(1, 0.44, 0.05));
+    this.crumb.color.setRGB(mix(1, 0.9, 0.12), mix(1, 0.7, 0.08), mix(1, 0.44, 0.05)).multiply(this.crumbTint);
     const melt = clamp(this.toast / 0.7, 0, 1);
     for (const m of this.cheese) m.scale.set(1 + 0.28 * melt, 1 - 0.55 * melt, 1 + 0.28 * melt);
     for (const [, mat] of this.meltMats) {
