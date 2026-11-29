@@ -43,6 +43,12 @@ class SolidGTAOPass extends GTAOPass {
   }
 }
 
+// Plein écran sur iPad : Safari pose son bouton « X » en haut à gauche. On le signale à la page
+// pour que le billet de commande se range à côté, pas dessous.
+const markFullscreen = () => document.body.classList.toggle('plein-ecran', !!(document.fullscreenElement || document.webkitFullscreenElement));
+addEventListener('fullscreenchange', markFullscreen);
+addEventListener('webkitfullscreenchange', markFullscreen);
+
 // ----- installation de la PWA -----
 // Chrome, Edge, Android : le navigateur annonce que le jeu est installable, on offre un bouton.
 let installEvent = null;

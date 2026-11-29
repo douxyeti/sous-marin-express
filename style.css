@@ -226,6 +226,8 @@ body.pointer-free #crosshair { display: none; }
   display: none;
 }
 #ticket.on { display: block; }
+/* plein écran Safari (iPad) : place laissée au bouton « X » du navigateur, en haut à gauche */
+body.plein-ecran #ticket { left: calc(max(14px, env(safe-area-inset-left)) + 62px); }
 #ticket h2 { margin: 0 0 8px; font-size: 16px; line-height: 1.15; }
 #ticket h2 span { color: var(--tomato); white-space: nowrap; }
 #ticket ul { list-style: none; margin: 0; padding: 0; }
