@@ -1,11 +1,11 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
 import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
-import { BIN_CAPACITY } from './food.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
 const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5, pain: 3 };
 const GROUPS = [['pain', 'Pains (pâtons à cuire au four à pain)'], ['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
 const TARGET = 30; // stock visé par le bouton « quantités conseillées »
+const MAX_CASES = 20; // plafond de caisses par article et par commande
 const LOW = 12; // en dessous, le bac est jugé bas
 const DELIVERY_SECONDS = 25;
 
@@ -45,10 +45,10 @@ export class Tablet {
     });
   }
 
-  // Un bac ne déborde pas : on ne commande pas plus que la place libre.
-  maxCases(id) {
-    const def = this.game.CATALOG[id];
-    return Math.max(0, Math.floor(((def.isBread ? 18 : BIN_CAPACITY * 1.5) - this.game.inv.get(id)) / def.caseSize));
+  // Tu commandes autant de caisses que tu veux (jusqu'à 20 par article) : seule ta caisse te limite.
+  // Ce qui ne rentre pas tout de suite reste en caisses, à préparer plus tard.
+  maxCases() {
+    return MAX_CASES;
   }
   price(def) {
     return CASE_PRICE[def.cat];
