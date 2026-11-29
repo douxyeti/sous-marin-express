@@ -158,7 +158,26 @@ export class Service {
     this.dayTips = 0;
     this.spawnIn = 2.5;
     this.running = true;
-    this.game.msg(`Jour ${this.day} : ${this.total} clients à servir`);
+    this.setOpen(false);
+    this.game.msg(`Jour ${this.day} : le resto est fermé. Va retourner la pancarte de la porte.`);
+  }
+
+  // ----- pancarte de la porte -----
+  setOpen(v) {
+    this.open = !!v;
+    this.game.world.sign.set(this.open);
+  }
+  toggleOpen() {
+    this.setOpen(!this.open);
+    this.game.sound?.play('porte');
+    if (this.open) {
+      this.spawnIn = Math.min(this.spawnIn, 4);
+      this.game.msg(`Ouvert ! ${this.total - this.spawned} clients attendus aujourd’hui.`);
+    } else if (this.spawned > 0) {
+      // fermer en cours de journée : plus personne n'entre, on finit ceux qui sont là
+      this.total = this.spawned;
+      this.game.msg('Fermé : tu finis les clients déjà entrés, puis la journée se termine.');
+    } else this.game.msg('Le resto reste fermé.');
   }
 
   get active() {
@@ -230,7 +249,7 @@ export class Service {
   update(dt) {
     if (!this.running) return;
     // arrivées
-    if (this.spawned < this.total && this.line.length < 3) {
+    if (this.open && this.spawned < this.total && this.line.length < 3) {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) {
         this.spawn();
@@ -321,6 +340,7 @@ export class Service {
 
   endDay() {
     this.running = false;
+    this.setOpen(false);
     const served = this.results.filter((r) => !r.left);
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
@@ -339,7 +359,12 @@ export class Service {
     const c = this.active;
     if (this.running) this.statsEl.textContent = `Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
     if (!c || c.state === 'entre') {
-      this.ticketEl.classList.remove('on');
+      // resto fermé, personne en salle : on rappelle quoi faire
+      if (!this.open && this.running && !this.line.length && !this.spawned) {
+        const html = '<h2>Resto fermé</h2><p class="rest" style="display:block">Prépare ta cuisine, puis va à la porte d’entrée.</p><p class="tip">➜ Retourne la pancarte pour ouvrir</p>';
+        if (html !== this.ticketHtml) { this.ticketHtml = html; this.ticketEl.innerHTML = html; }
+        this.ticketEl.classList.add('on');
+      } else this.ticketEl.classList.remove('on');
       return;
     }
     const o = c.order, s = this.current();

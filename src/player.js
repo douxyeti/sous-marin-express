@@ -139,13 +139,22 @@ export class Player {
       const a = 1 - Math.exp(-12 * dt);
       this.vel.x += (tx - this.vel.x) * a;
       this.vel.z += (tz - this.vel.z) * a;
-      this.pos.x = Math.max(this.bounds.x0, Math.min(this.bounds.x1, this.pos.x + this.vel.x * dt));
-      this.pos.z = Math.max(this.bounds.z0, Math.min(this.bounds.z1, this.pos.z + this.vel.z * dt));
+      // on avance axe par axe : contre un mur ou une table, on glisse le long au lieu de rester collé
+      const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
+      if (this.canStand(nx, this.pos.z)) this.pos.x = nx; else this.vel.x = 0;
+      if (this.canStand(this.pos.x, nz)) this.pos.z = nz; else this.vel.z = 0;
       const before = this.bob;
       this.bob += Math.hypot(this.vel.x, this.vel.z) * dt * 6.5;
       if (Math.floor(before / Math.PI) !== Math.floor(this.bob / Math.PI)) this.onStep?.();
     }
     this.apply();
+  }
+
+  // Vrai si l'on peut se tenir à cet endroit : dans une zone de marche, hors des tables et chaises.
+  canStand(x, z) {
+    const w = this.bounds;
+    return w.zones.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)
+      && !w.blocks.some((b) => ((x - b.x) / b.rx) ** 2 + ((z - b.z) / b.rz) ** 2 < 1);
   }
 
   apply() {

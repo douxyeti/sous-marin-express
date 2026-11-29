@@ -6,7 +6,21 @@ import { loafGeometry } from './props.js';
 
 export const COUNTER_TOP = 0.92;
 // Zone où l'employé peut marcher (allée entre les deux comptoirs).
-export const WALK = { x0: -3.25, x1: 3.3, z0: -2.72, z1: -1.97 };
+// Où l'on peut marcher : des rectangles qui se touchent, moins les obstacles (tables et chaises).
+export const WALK = {
+  zones: [
+    { x0: -3.25, x1: 4.25, z0: -2.72, z1: -1.97 }, // allée de la cuisine
+    { x0: 3.88, x1: 4.25, z0: -2.72, z1: 0.72 }, // passage au bout du comptoir, côté caisse
+    { x0: -4.2, x1: 4.25, z0: -0.08, z1: 0.72 }, // devant le comptoir, côté clients
+    { x0: -4.2, x1: 3.55, z0: 0.72, z1: 4.05 }, // salle à manger
+    { x0: 3.55, x1: 4.25, z0: 2.32, z1: 4.05 }, // entre le frigo et la porte
+  ],
+  blocks: [
+    { x: -3.1, z: 2.3, rx: 1.12, rz: 0.62 },
+    { x: -0.9, z: 3.15, rx: 1.12, rz: 0.62 },
+    { x: 1.2, z: 2.3, rx: 1.12, rz: 0.62 },
+  ],
+};
 export const BIN_TILT = 0.3; // inclinaison des bacs vers l'employé (radians)
 
 // Boîte dont les UV suivent les dimensions réelles : 1 unité de texture = `tex` mètres.
@@ -130,6 +144,38 @@ export function buildWorld({ scene, physics, T, quality }) {
   box(0.05, 2.55, 0.05, M.blackMetal, 3.51, 1.3, RZ1 + 0.06);
   box(1.12, 0.06, 0.05, M.blackMetal, 2.97, 0.03, RZ1 + 0.06);
   box(0.03, 0.5, 0.03, M.chrome, 3.38, 1.1, RZ1 - 0.02);
+  // pancarte OUVERT / FERMÉ accrochée à la porte d'entrée, côté salle
+  {
+    const draw = (open) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 320;
+      const g = c.getContext('2d');
+      g.fillStyle = open ? '#2f7a3f' : '#b3321f';
+      g.fillRect(0, 0, 512, 320);
+      g.strokeStyle = '#fbf6ea';
+      g.lineWidth = 14;
+      g.strokeRect(18, 18, 476, 284);
+      g.fillStyle = '#fbf6ea';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '900 96px "Arial Black", Impact, sans-serif';
+      g.fillText(open ? 'OUVERT' : 'FERMÉ', 256, 150, 440); // largeur bornée : le mot reste dans le cadre
+      g.font = '700 38px "Segoe UI", Arial, sans-serif';
+      g.fillText(open ? 'Entrez !' : 'De retour bientôt', 256, 250);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const tex = { true: draw(true), false: draw(false) };
+    const mat = new THREE.MeshStandardMaterial({ map: tex.false, roughness: 0.6, side: THREE.DoubleSide });
+    const signPos = new THREE.Vector3(2.97, 1.52, RZ1 - 0.03);
+    add(new THREE.PlaneGeometry(0.4, 0.25), mat, signPos.x, signPos.y, signPos.z, { ry: Math.PI, cast: false });
+    for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.002, 0.002, 0.2, 5), M.black, signPos.x + sx * 0.09, signPos.y + 0.2, signPos.z, { rz: sx * 0.42, cast: false });
+    physics.tag(physics.staticBox(signPos.x, signPos.y, signPos.z - 0.03, 0.22, 0.15, 0.02), { type: 'pancarte' });
+    out.sign = { pos: signPos, set(open) { mat.map = tex[!!open]; mat.needsUpdate = true; } };
+  }
+
   // l'extérieur, très lumineux
   const outMat = new THREE.MeshBasicMaterial({ map: T.outside });
   outMat.color.setRGB(2.4, 2.4, 2.4);

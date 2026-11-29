@@ -109,6 +109,7 @@ export class Hands {
   // ----- quel geste, selon la main et la cible ? -----
   resolve(t) {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
+    if (t?.tag?.type === 'pancarte') return { text: g.service.open ? 'Retourner la pancarte : fermer' : 'Retourner la pancarte : ouvrir', run: () => g.service.toggleOpen() };
     if (it) {
       if (t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
         return { text: `Poser : ${it.name}`, run: () => { if (t.sandwich.place(it, t.local) && --this.count <= 0) this.setItem(null); } };
