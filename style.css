@@ -150,6 +150,37 @@ body.pointer-free #crosshair { display: none; }
 }
 #reopen.on { display: block; }
 
+#choice {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 240px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(28, 26, 25, .94);
+  border: 1px solid rgba(243, 234, 216, .2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  pointer-events: auto;
+  display: none;
+}
+#choice.on { display: block; z-index: 6; }
+#choice p { margin: 0 0 10px; text-align: center; font-weight: 700; }
+#choice button {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--tomato);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#choice button.ghost { background: transparent; border: 1px solid rgba(243, 234, 216, .3); color: var(--cream); font-weight: 400; }
+
 #msg {
   position: absolute;
   left: 50%; top: 18%;

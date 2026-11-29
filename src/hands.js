@@ -29,6 +29,8 @@ export class Hands {
     this.hintEl = document.getElementById('hint');
     this.handEl = document.getElementById('hand');
     this.reopenEl = document.getElementById('reopen');
+    this.choiceEl = document.getElementById('choice');
+    this.choice = null;
     this._v = new THREE.Vector3();
     this._q = new THREE.Quaternion();
     this._qt = new THREE.Quaternion();
@@ -44,6 +46,12 @@ export class Hands {
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyQ') this.release();
       if (e.code === 'KeyR') this.reopen();
+      // souris verrouillée : le choix de retrait se fait au clavier
+      if (this.choice) {
+        if (e.code === 'Digit1' || e.code === 'Numpad1') this.choice.one();
+        else if (e.code === 'Digit2' || e.code === 'Numpad2') this.choice.all();
+        else if (e.code === 'Digit3' || e.code === 'Numpad3') this.choice.cancel();
+      }
     });
     game.canvas.addEventListener('mousedown', (e) => {
       if (e.button === 2) this.release();
@@ -162,7 +170,7 @@ export class Hands {
       const s = t.sandwich;
       if (oven.holds(s)) return oven.open ? { text: 'Sortir du four', run: () => this.grab(oven.eject().ent, 0.85) } : null;
       if (s.open && t.lid) return { text: 'Fermer le sous-marin', run: () => s.toggleLid() };
-      if (s.open && t.piece) return { text: `Retirer : ${t.piece.def.name}`, run: () => { if (s.removePiece(t.piece)) g.msg(`Retiré : ${t.piece.def.name.toLowerCase()}`); } };
+      if (s.open && t.piece) return { text: `Retirer : ${t.piece.def.name}`, run: () => this.askRemove(s, t.piece) };
       return { text: `Prendre : ${s.ent.label}`, run: () => this.grab(s.ent, t.toi) };
     }
     if (t.ent) return { text: `Prendre : ${t.ent.label}`, run: () => this.grab(t.ent, t.toi) };
@@ -171,6 +179,7 @@ export class Hands {
 
   // Clic ou toucher bref.
   tap(ndcX, ndcY) {
+    if (this.choice) { this.choice.cancel(); return; }
     this.resolve(this.pick(ndcX, ndcY))?.run();
     this.refresh();
   }
@@ -211,6 +220,34 @@ export class Hands {
       m.rotation.set(0.5, 0.3, 0.1);
       this.cam.add(m);
     }
+  }
+
+  // Choix affiché quand on touche un morceau posé : en retirer un, tous, ou rien.
+  askRemove(s, piece) {
+    const n = s.countOf(piece.id), name = piece.def.name, box = this.choiceEl;
+    const close = () => { box.classList.remove('on'); this.choice = null; };
+    const act = (all) => {
+      const k = s.removePiece(piece, all);
+      close();
+      if (k) this.game.msg(k > 1 ? `Retiré : ${k} × ${name.toLowerCase()}` : `Retiré : ${name.toLowerCase()}`);
+    };
+    this.choice = { one: () => act(false), all: () => act(true), cancel: close };
+    box.innerHTML = '';
+    const add = (label, fn, cls = '') => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.className = cls;
+      b.addEventListener('click', fn);
+      box.appendChild(b);
+    };
+    const title = document.createElement('p');
+    title.textContent = `${name} : ${n} sur le pain`;
+    box.appendChild(title);
+    add(`Retirer 1 morceau${this.player.locked ? '  [1]' : ''}`, this.choice.one);
+    if (n > 1) add(`Retirer les ${n}${this.player.locked ? '  [2]' : ''}`, this.choice.all);
+    add(`Annuler${this.player.locked ? '  [3]' : ''}`, close, 'ghost');
+    box.classList.add('on');
   }
 
   // Rouvrir le sous-marin fermé qu'on tient en main.

@@ -180,12 +180,16 @@ export class Sandwich {
   pieceOf(mesh) {
     return this.pieces.find((p) => p.mesh === mesh) || null;
   }
-  removePiece(piece) {
-    const i = this.pieces.indexOf(piece);
-    if (i < 0 || !this.open || this.wrapped) return false;
-    this.pieces.splice(i, 1);
-    piece.mesh.removeFromParent();
-    this.cheese = this.cheese.filter((m) => m !== piece.mesh);
+  countOf(id) {
+    return this.pieces.filter((p) => p.id === id).length;
+  }
+  // Retire un morceau précis, ou tous les morceaux d'un ingrédient (all = vrai).
+  removePiece(piece, all = false) {
+    if (!this.pieces.includes(piece) || !this.open || this.wrapped) return 0;
+    const gone = all ? this.pieces.filter((p) => p.id === piece.id) : [piece];
+    this.pieces = this.pieces.filter((p) => !gone.includes(p));
+    for (const p of gone) p.mesh.removeFromParent();
+    this.cheese = this.cheese.filter((m) => !gone.some((p) => p.mesh === m));
     this.hmap.fill(0);
     for (const p of this.pieces) {
       const y = this.heightAt(p.x, p.z, p.def.r * 0.75);
@@ -193,7 +197,7 @@ export class Sandwich {
       this.cells(p.x, p.z, p.def.r * 0.75, (k) => (this.hmap[k] = y + p.def.t));
     }
     this.game.sound?.play('prend');
-    return true;
+    return gone.length;
   }
 
   // ----- une goutte de sauce ; appelée en continu pendant qu'on presse la bouteille -----
