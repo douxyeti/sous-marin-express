@@ -5,6 +5,7 @@ import { makePiece } from './food.js';
 
 const REACH = 2.3;
 const DOWN = { x: 0, y: -1, z: 0 };
+const g2 = (h) => h.game.prep?.busy; // quelque chose attend d'être coupé sur la planche
 const HANDFUL = 10; // morceaux pris d'un coup dans un bac
 
 export class Hands {
@@ -102,6 +103,7 @@ export class Hands {
         best = { toi: hits[0].distance, sandwich: s, ent: s.ent, lid, piece: s.pieceOf(hits[0].object), world: hits[0].point.clone(), local: s.group.worldToLocal(hits[0].point.clone()) };
       } else if (owner?.door) best = { toi: hits[0].distance, door: owner.door };
       else if (owner?.customer) best = { toi: hits[0].distance, customer: owner.customer };
+      else if (owner?.prep) best = { toi: hits[0].distance, onBoard: true, point: hits[0].point };
     }
     return best;
   }
@@ -150,13 +152,24 @@ export class Hands {
             : { text: 'Emballer', run: () => s.wrap() };
         }
       }
-      if (h.kind === 'caisse' && t?.bin) {
-        return t.bin.item === h.food
-          ? { text: `Vider la caisse : ${h.food.name}`, run: () => { this.letGo(); g.delivery.empty(h); } }
-          : { text: `Mauvais bac`, run: () => g.msg(`Cette caisse va dans le bac « ${h.food.name} ».`) };
+      const board = t?.tag?.type === 'planche' || t?.onBoard;
+      if (h.kind === 'caisse') {
+        if (board) return g.prep.busy
+          ? { text: 'Planche occupée', run: () => g.msg('Finis d’abord de couper ce qui est sur la planche.') }
+          : { text: `Ouvrir la caisse sur la planche : ${h.food.name}`, run: () => { this.letGo(); g.prep.load(h); } };
+        if (t?.bin) return { text: 'À couper d’abord', run: () => g.msg('Cet ingrédient est entier : coupe-le d’abord sur la planche du comptoir arrière.') };
       }
+      // bac préparé : il se vide dans le bon bac du comptoir avant
+      if (h.kind === 'prepare' && t?.bin) {
+        return t.bin.item === h.food
+          ? { text: `Vider le bac préparé : ${h.food.name}`, run: () => { this.letGo(); g.delivery.empty(h); } }
+          : { text: 'Mauvais bac', run: () => g.msg(`Ce bac préparé va dans le bac « ${h.food.name} ».`) };
+      }
+      // couteau sur la planche : trancher
+      if (h.kind === 'couteau' && board && g.prep.busy)
+        return { text: `Couper : ${g.prep.item.def.name} (${g.prep.item.left} coup${g.prep.item.left > 1 ? 's' : ''})`, run: () => g.prep.cut() };
       if (t?.tag?.type === 'poubelle') {
-        if (h.kind === 'caisse') return { text: 'Jeter la caisse', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
+        if (h.kind === 'caisse' || h.kind === 'prepare') return { text: h.kind === 'caisse' ? 'Jeter la caisse' : 'Jeter le bac préparé', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
         if (h.kind === 'sandwich') return { text: 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
         if (h.kind === 'pain') return { text: 'Jeter le pain', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); } };
         return { text: 'Pas à la poubelle', run: () => g.msg('Cet objet ne va pas à la poubelle.') };
@@ -171,6 +184,7 @@ export class Hands {
     }
     if (!t) return null;
     if (t.tag?.type === 'poubelle') return null;
+    if ((t.tag?.type === 'planche' || t.onBoard) && g.prep.busy) return { text: 'Prends le couteau de chef pour couper', run: () => g.msg('Prends le couteau de chef, puis touche la planche.') };
     if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
     if (t.customer) return null;
     if (t.bin) {
@@ -285,6 +299,7 @@ export class Hands {
     this.held = ent;
     this.dist = Math.max(0.5, Math.min(0.95, toi));
     ent.body.setGravityScale(0, true);
+    this.physics.setHeld(ent, true);
     ent.body.wakeUp();
     this.game.sound?.play('prend');
   }
@@ -293,7 +308,10 @@ export class Hands {
     const e = this.held;
     this.held = null;
     this.pouring = false;
-    if (e && !e.dead) e.body.setGravityScale(1, true);
+    if (e && !e.dead) {
+      e.body.setGravityScale(1, true);
+      this.physics.setHeld(e, false);
+    }
     return e;
   }
 
@@ -404,8 +422,9 @@ export class Hands {
     this.crossEl.classList.toggle('hot', !!text);
     let hint = '';
     if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
-    else if (this.held?.kind === 'caisse') hint = `Porte la caisse au bac « ${this.held.food.name} » et touche le bac`;
-    else if (this.held?.kind === 'couteau') hint = 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
+    else if (this.held?.kind === 'caisse') hint = 'Porte la caisse à la planche du comptoir arrière et touche la planche';
+    else if (this.held?.kind === 'prepare') hint = `Porte ce bac au bac « ${this.held.food.name} » du comptoir avant et touche-le`;
+    else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : 'Clic : déposer · Molette : approcher / éloigner';
     if (this.held && !free) hint += ' · Q : lâcher';

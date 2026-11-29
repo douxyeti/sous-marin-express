@@ -3,6 +3,9 @@ import RAPIER from '../vendor/rapier.es.js';
 import * as THREE from 'three';
 
 const STEP = 1 / 60;
+// (appartenance << 16) | filtre. Décor : tous les groupes (valeur par défaut de Rapier).
+const FREE = (0x0004 << 16) | 0xffff; // objet libre : heurte tout
+const HELD = (0x0002 << 16) | 0x0001; // objet tenu : heurte seulement le décor (seul à porter le groupe 1)
 
 export class Physics {
   static async create() {
@@ -24,6 +27,12 @@ export class Physics {
   tag(collider, info) {
     this.tags.set(collider.handle, info);
     return collider;
+  }
+
+  // Un objet tenu en main ne bouscule plus les autres objets (bouteilles voisines, pains…) :
+  // il ne touche que le décor. Relâché, il redevient un objet comme les autres.
+  setHeld(ent, held) {
+    for (const c of ent.colliders || []) c.setCollisionGroups(held ? HELD : FREE);
   }
 
   remove(ent) {
@@ -61,8 +70,10 @@ export class Physics {
         .setAngularDamping(1.2)
         .setCcdEnabled(true),
     );
-    for (const s of shapes) this.world.createCollider(s, body);
+    // groupes de collision : les objets libres portent le groupe 4 ; le décor garde tous les groupes
+    const colliders = shapes.map((s) => this.world.createCollider(s.setCollisionGroups(FREE), body));
     const ent = {
+      colliders,
       mesh,
       body,
       label: info.label || 'Objet',

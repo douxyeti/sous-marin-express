@@ -132,7 +132,8 @@ export class Service {
     this.day = save.day || 1;
     this.cash = save.cash ?? START_CASH; // un fonds de départ pour la première commande
     this.best = save.best || 0;
-    this.savedCrates = save.crates || []; // caisses livrées mais pas encore vidées
+    this.savedCrates = save.crates || [];
+    this.savedPrep = save.prep || null; // planche et bacs préparés // caisses livrées mais pas encore vidées
     // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
     this.ledger = Array.isArray(save.ledger) && save.ledger.length ? save.ledger : [{ d: this.day, type: 'report', label: save.cash == null ? 'Fonds de départ' : 'Solde reporté', a: this.cash }];
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
@@ -170,7 +171,7 @@ export class Service {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep })); } catch { /* stockage indisponible */ }
   }
 
   // ----- comptabilité -----
@@ -462,9 +463,10 @@ export class Service {
     if (!c || (c.state === 'entre' && this.atCounter().length < 2)) {
       // resto fermé, personne en salle : on rappelle quoi faire
       if (!this.open && this.running && !this.line.length && !this.spawned) {
-        const waiting = this.game.delivery?.alive().length || 0;
+        const pans = this.game.prep?.list().pans.length || 0, onBoard = this.game.prep?.busy ? 1 : 0;
+        const waiting = (this.game.delivery?.alive().length || 0) + pans + onBoard;
         const low = waiting ? 0 : Object.values(this.game.FOOD).filter((f) => this.game.inv.get(f.id) <= 8).length;
-        const html = '<h2>Resto fermé</h2><p class="rest" style="display:block">' + (waiting ? `${waiting} caisse${waiting > 1 ? 's' : ''} à la porte d’entrée : porte-les aux bacs.` : low ? `${low} bac${low > 1 ? 's' : ''} presque vide${low > 1 ? 's' : ''} : commande sur la tablette du comptoir arrière.` : 'Les bacs sont garnis.') + '</p><p class="tip">➜ ' + (waiting ? 'Range la livraison, puis ouvre' : low ? 'Fais ton inventaire, puis retourne la pancarte' : 'Retourne la pancarte de la porte pour ouvrir') + '</p>';
+        const html = '<h2>Resto fermé</h2><p class="rest" style="display:block">' + (waiting ? `Livraison à préparer (${waiting}) : planche du comptoir arrière, couteau de chef, puis bacs.` : low ? `${low} bac${low > 1 ? 's' : ''} presque vide${low > 1 ? 's' : ''} : commande sur la tablette du comptoir arrière.` : 'Les bacs sont garnis.') + '</p><p class="tip">➜ ' + (waiting ? 'Range la livraison, puis ouvre' : low ? 'Fais ton inventaire, puis retourne la pancarte' : 'Retourne la pancarte de la porte pour ouvrir') + '</p>';
         if (html !== this.ticketHtml) { this.ticketHtml = html; this.ticketEl.innerHTML = html; }
         this.ticketEl.classList.add('on');
       } else this.ticketEl.classList.remove('on');

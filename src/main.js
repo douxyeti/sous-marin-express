@@ -19,6 +19,7 @@ import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
+import { Prep } from './prep.js';
 import { initUpdates } from './update.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
@@ -153,7 +154,7 @@ async function boot() {
       msgTimer = setTimeout(() => msgEl.classList.remove('on'), 2400);
     },
     clickables(held) {
-      const list = [game.oven.door];
+      const list = [game.oven.door, game.prep.group];
       for (const c of game.service.line) list.push(c.hit);
       for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
       return list;
@@ -207,7 +208,9 @@ async function boot() {
   game.coarse = coarse;
   game.tablet = new Tablet(game);
   game.delivery = new Delivery(game);
-  game.delivery.restore(game.service.savedCrates);
+  game.prep = new Prep(game);
+  game.delivery.restore([...game.service.savedCrates, ...(game.service.savedPrep?.board ? [game.service.savedPrep.board] : [])]);
+  game.prep.restore(game.service.savedPrep);
   const hands = (game.hands = new Hands(game));
   game.quality = quality;
   const binLabels = new BinLabels(game);

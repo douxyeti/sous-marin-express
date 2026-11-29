@@ -34,6 +34,8 @@ export class BinLabels {
     // bouteilles de sauce : l'étiquette suit la bouteille, où qu'elle soit posée
     game.props.bottles.forEach((ent, i) => tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 })); // une sur deux plus haut : les noms ne se chevauchent pas
     tag('Poubelle', 'sauce').world.copy(game.world.trash);
+    this.boardTag = tag('Planche à découper', 'sauce');
+    this.boardTag.world.copy(game.prep.pos).y += 0.2;
     tag('Tablette', 'sauce').world.copy(game.world.tablet);
     tag('Pancarte', 'sauce').world.copy(game.world.sign.pos).y += 0.17;
     // sortes de pain : une étiquette fixe au bout de chaque rangée de la plaque
@@ -67,6 +69,8 @@ export class BinLabels {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)
     this.updateTags(cam, w, h);
+    const st = this.game.prep.status();
+    if (this.boardTag.el.textContent !== st) this.boardTag.el.textContent = st;
     for (const it of this.items) {
       if (it.ent) it.world.copy(it.ent.mesh.position).y += 0.135;
       if (it.bin) {
