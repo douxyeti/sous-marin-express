@@ -17,6 +17,7 @@ import { prix } from './data.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
+import { initUpdates } from './update.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
 
@@ -63,6 +64,12 @@ $('install').addEventListener('click', async () => {
 // iPhone / iPad : pas d'annonce, l'installation passe par le menu Partager de Safari.
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
 if (/iPad|iPhone|iPod/.test(navigator.userAgent) && !standalone) $('ios-tip').hidden = false;
+
+// bandeau de mise à jour (indépendant du chargement 3D)
+const updates = initUpdates().then((u) => {
+  if (u.version) $('version').textContent = `Version ${u.version}`;
+  return u;
+});
 
 async function boot() {
   const canvas = $('scene');
@@ -244,7 +251,7 @@ async function boot() {
   });
 
   // accès pour le débogage et les tests automatisés
-  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, enter, pause, quality, composer, aoPass, frames: () => frames };
+  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, updates, enter, pause, quality, composer, aoPass, frames: () => frames };
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

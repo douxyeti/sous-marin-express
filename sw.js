@@ -1,11 +1,12 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // cache en repli (le jeu démarre hors ligne).
-const CACHE = 'sous-marin-v8';
+const CACHE = 'sous-marin-v9';
 const SHELL = [
   './',
   './index.html',
   './style.css',
   './manifest.webmanifest',
+  './version.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -38,6 +39,7 @@ const SHELL = [
   './src/service.js',
   './src/audio.js',
   './src/labels.js',
+  './src/update.js',
   './src/people.js',
   './vendor/addons/loaders/FBXLoader.js',
   './vendor/addons/libs/fflate.module.js',
@@ -95,7 +97,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        // les vérifications de version (adresse avec « ? ») ne vont pas dans le cache
+        if (res.ok && !new URL(req.url).search) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
