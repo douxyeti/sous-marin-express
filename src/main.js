@@ -13,13 +13,14 @@ import { stockBins, showBinLevel } from './food.js';
 import { Sandwich } from './sandwich.js';
 import { Oven } from './oven.js';
 import { Service } from './service.js';
-import { prix } from './data.js';
+import { prix, BREADS } from './data.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
 import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
 import { Prep } from './prep.js';
+import { Bakery } from './bakery.js';
 import { initUpdates } from './update.js';
 import { Player } from './player.js';
 import { Hands } from './hands.js';
@@ -194,10 +195,16 @@ async function boot() {
     set(id, n) {
       this.stock[id] = Math.max(0, Math.round(n));
       for (const b of world.bins) if (b.item?.id === id) showBinLevel(b, this.stock[id]);
+      if (id.startsWith('pain_')) world.cabinet.setCount(id.slice(5), this.stock[id]);
       game.service?.save();
     },
     add(id, d) { this.set(id, this.get(id) + d); },
   };
+  // Catalogue de tout ce qui se commande : les ingrédients (caisses de 20) et les pâtons (caisses de 6).
+  for (const def of Object.values(game.FOOD)) def.caseSize = 20;
+  game.CATALOG = { ...game.FOOD };
+  for (const bread of BREADS)
+    game.CATALOG['pain_' + bread.id] = { id: 'pain_' + bread.id, name: `Pain ${bread.name.toLowerCase()}`, cat: 'pain', caseSize: 6, isBread: true, bread };
   game.oven = new Oven(game, world.oven);
   $('loading').textContent = 'Arrivée des clients…';
   game.people = await loadPeople().catch((err) => {
@@ -209,6 +216,9 @@ async function boot() {
   game.tablet = new Tablet(game);
   game.delivery = new Delivery(game);
   game.prep = new Prep(game);
+  game.bakery = new Bakery(game);
+  game.bakery.restore(game.service.savedBakery, BREADS);
+  for (const bread of BREADS) world.cabinet.setCount(bread.id, game.inv.get('pain_' + bread.id));
   game.delivery.restore([...game.service.savedCrates, ...(game.service.savedPrep?.board ? [game.service.savedPrep.board] : [])]);
   game.prep.restore(game.service.savedPrep);
   const hands = (game.hands = new Hands(game));
@@ -287,6 +297,7 @@ async function boot() {
     if (player.enabled || game.tablet.isOpen) {
       game.service.update(dt);
       game.tablet.update(dt);
+      game.bakery.update(dt);
     }
     physics.step(dt);
     hands.show(dt);

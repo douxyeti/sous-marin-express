@@ -131,7 +131,7 @@ export class Service {
     this.line = []; // clients présents, le premier est servi
     this.leaving = [];
     this.running = false;
-    this.names = Object.fromEntries(Object.values(game.FOOD).map((f) => [f.id, f.name]));
+    this.names = Object.fromEntries(Object.values(game.CATALOG).map((f) => [f.id, f.name]));
     const save = this.load();
     this.day = save.day || 1;
     this.cash = save.cash ?? START_CASH; // un fonds de départ pour la première commande
@@ -143,7 +143,8 @@ export class Service {
     // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
     this.ledger = Array.isArray(save.ledger) && save.ledger.length ? save.ledger : [{ d: this.day, type: 'report', label: save.cash == null ? 'Fonds de départ' : 'Solde reporté', a: this.cash }];
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
-    for (const id of Object.keys(game.FOOD)) game.inv.stock[id] = save.stock?.[id] ?? MORNING_STOCK;
+    for (const def of Object.values(game.CATALOG)) game.inv.stock[def.id] = save.stock?.[def.id] ?? (def.isBread ? 6 : MORNING_STOCK);
+    this.savedBakery = save.bakery || null;
     for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
     this.ticketEl = document.getElementById('ticket');
     this.statsEl = document.getElementById('stats');
@@ -178,7 +179,7 @@ export class Service {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery })); } catch { /* stockage indisponible */ }
   }
 
   // ----- comptabilité -----
@@ -429,7 +430,10 @@ export class Service {
   // Ingrédients de la commande qu'on ne peut plus fournir : bac vide et pas assez sur le sous-marin.
   shortages(c) {
     const have = c.sandwich?.summary().morceaux || {};
-    return Object.keys(c.order.needs).filter((id) => this.game.inv.get(id) <= 0 && (have[id] || 0) < c.order.needs[id]);
+    const out = Object.keys(c.order.needs).filter((id) => this.game.inv.get(id) <= 0 && (have[id] || 0) < c.order.needs[id]);
+    const pain = 'pain_' + c.order.bread.id;
+    if (!c.sandwich && this.game.inv.get(pain) <= 0 && !this.game.props.loaves.some((l) => !l.dead && l.bread === c.order.bread)) out.push(pain);
+    return out;
   }
 
   mood(c) {
@@ -557,8 +561,8 @@ export class Service {
       html += `</ul><p class="pay">À encaisser : ${prix(o.price)}${r.tip ? ` + ${prix(r.tip)}` : ''}</p>`;
     } else {
       html += '<ul>';
-      html += row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}`);
       const out = this.shortages(c);
+      html += row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}${out.includes('pain_' + o.bread.id) ? ' — RUPTURE' : ''}`);
       for (const [id, need] of Object.entries(o.needs)) {
         const have = sum?.morceaux[id] || 0;
         html += row(have >= need && have <= need * 1.6, `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
@@ -573,7 +577,7 @@ export class Service {
       const meatCheese = Object.keys(o.needs).filter((id) => !(id in VEG_PORTION));
       const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
       let tip;
-      if (!s) tip = 'Prends le couteau et ouvre un pain' + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
+      if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
       else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
       else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';

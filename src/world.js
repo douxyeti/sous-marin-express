@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loafGeometry } from './props.js';
+import { BREADS } from './data.js';
 
 export const COUNTER_TOP = 0.92;
 // Zone où l'employé peut marcher (allée entre les deux comptoirs).
@@ -422,20 +423,32 @@ export function buildWorld({ scene, physics, T, quality }) {
     box(w - 0.08, h - 0.36, 0.03, M.steelDark, cx, 0.1 + (h - 0.36) / 2, cz - d / 2 + 0.015);
     // intérieur éclairé
     add(new THREE.BoxGeometry(w - 0.09, h - 0.38, d - 0.06), M.warmGlow, cx, 0.1 + (h - 0.36) / 2, cz, { cast: false, recv: false });
-    const loaves = new THREE.InstancedMesh(loafGeometry(), M.crust, 21);
-    loaves.castShadow = false;
-    let li = 0;
-    for (let s = 0; s < 7; s++) {
-      const y = 0.25 + s * 0.215;
-      box(w - 0.1, 0.008, d - 0.1, M.steel, cx, y, cz, { cast: false });
-      for (let k = 0; k < 3; k++) {
-        tmp.position.set(cx, y + 0.04, cz - 0.17 + k * 0.17);
+    for (let s = 0; s < 7; s++) box(w - 0.1, 0.008, d - 0.1, M.steel, cx, 0.25 + s * 0.215, cz, { cast: false });
+    // une tablette par sorte de pain (jusqu'à 8 pains visibles), remplie par ce que le joueur cuit
+    const shelves = BREADS.map((bread, i) => {
+      const y = 0.25 + (i + 2) * 0.215;
+      const mat = new THREE.MeshStandardMaterial({ map: T.crusts[bread.id].map, bumpMap: T.crusts[bread.id].bump, bumpScale: 1.4, roughness: 0.86 });
+      const mesh = new THREE.InstancedMesh(loafGeometry(), mat, 8);
+      for (let k = 0; k < 8; k++) {
+        tmp.position.set(cx - 0.17 + (k % 2) * 0.34, y + 0.04, cz - 0.19 + Math.floor(k / 2) * 0.115);
         tmp.rotation.set(0, 0, 0);
         tmp.updateMatrix();
-        loaves.setMatrixAt(li++, tmp.matrix);
+        mesh.setMatrixAt(k, tmp.matrix);
       }
-    }
-    scene.add(loaves);
+      mesh.count = 0;
+      mesh.frustumCulled = false; // sinon, compté vide au départ, il ne serait jamais redessiné
+      mesh.castShadow = false;
+      scene.add(mesh);
+      return { bread, y: y + 0.06, mesh };
+    });
+    out.cabinet = {
+      shelves,
+      pos: new THREE.Vector3(cx, 1.0, cz + d / 2),
+      front: new THREE.Vector3(cx + 0.02, 1.02, cz + d / 2 + 0.3),
+      setCount(id, n) { const s = shelves.find((x) => x.bread.id === id); if (s) s.mesh.count = Math.max(0, Math.min(8, n)); },
+      // la tablette visée, d'après la hauteur du point touché
+      shelfAt(y) { return shelves.reduce((best, s) => (Math.abs(s.y - y) < Math.abs(best.y - y) ? s : best)); },
+    };
     // porte vitrée
     box(w - 0.1, h - 0.4, 0.01, M.glass, cx, 0.1 + (h - 0.36) / 2, cz + d / 2 - 0.005, { cast: false });
     box(0.03, h - 0.4, 0.03, M.blackMetal, cx - w / 2 + 0.055, 0.1 + (h - 0.36) / 2, cz + d / 2);
@@ -449,7 +462,7 @@ export function buildWorld({ scene, physics, T, quality }) {
     const glow = new THREE.PointLight(0xffb060, 1.6, 2.2, 2);
     glow.position.set(cx, 1.0, cz + 0.1);
     scene.add(glow);
-    physics.staticBox(cx, h / 2, cz, w / 2, h / 2, d / 2);
+    physics.tag(physics.staticBox(cx, h / 2, cz, w / 2, h / 2, d / 2), { type: 'armoire' });
   }
 
   // poubelle, au bout du comptoir arrière

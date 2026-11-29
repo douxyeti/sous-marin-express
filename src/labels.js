@@ -39,7 +39,14 @@ export class BinLabels {
     tag('Tablette', 'sauce').world.copy(game.world.tablet);
     tag('Pancarte', 'sauce').world.copy(game.world.sign.pos).y += 0.17;
     // sortes de pain : une étiquette fixe au bout de chaque rangée de la plaque
-    for (const slot of game.props.slots) tag(slot.bread.short, 'pain').world.copy(slot.home).add(new THREE.Vector3(0.2, 0.05, 0));
+    this.shelfTags = game.world.cabinet.shelves.map((s) => {
+      const it = tag(s.bread.short, 'pain');
+      it.world.set(game.world.cabinet.pos.x + 0.36, s.y + 0.02, game.world.cabinet.pos.z + 0.02);
+      it.above = false;
+      return Object.assign(it, { shelf: s, last: -1 });
+    });
+    this.ovenTag = tag('Four à pain', 'sauce');
+    this.ovenTag.world.copy(game.bakery.pos).y += 0.52;
   }
 
   // Pastilles « 1 », « 2 », « 3 » : créées et retirées au fil des clients et des sous-marins.
@@ -69,6 +76,12 @@ export class BinLabels {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)
     this.updateTags(cam, w, h);
+    for (const it of this.shelfTags) {
+      const n = this.game.inv.get('pain_' + it.shelf.bread.id);
+      if (n !== it.last) { it.last = n; it.el.textContent = `${it.shelf.bread.short} ${n}`; it.el.classList.toggle('vide', n <= 0); }
+    }
+    const bs = this.game.bakery.status();
+    if (this.ovenTag.el.textContent !== bs) this.ovenTag.el.textContent = bs;
     const st = this.game.prep.status();
     if (this.boardTag.el.textContent !== st) this.boardTag.el.textContent = st;
     for (const it of this.items) {

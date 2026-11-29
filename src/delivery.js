@@ -33,7 +33,7 @@ export class Delivery {
     g.font = '900 30px "Arial Black", Impact, sans-serif';
     g.fillText(def.name.toUpperCase(), 128, 42, 240);
     g.font = '700 24px "Segoe UI", Arial, sans-serif';
-    g.fillText(`${CASE_SIZE} morceaux`, 128, 142);
+    g.fillText(def.isBread ? `${def.caseSize} pâtons crus` : `${def.caseSize} morceaux`, 128, 142);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 });
@@ -48,7 +48,7 @@ export class Delivery {
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
     const shape = R.ColliderDesc.cuboid(W / 2, H / 2, D / 2).setDensity(180).setFriction(0.9).setRestitution(0.02);
-    const ent = physics.addBody(m, [shape], { kind: 'caisse', food: def, qty: CASE_SIZE, label: `Caisse : ${def.name} (${CASE_SIZE})`, hh: H / 2, rad: 0.2 });
+    const ent = physics.addBody(m, [shape], { kind: 'caisse', food: def, qty: def.caseSize, label: def.isBread ? `Caisse de pâtons : ${def.bread.short} (${def.caseSize})` : `Caisse : ${def.name} (${def.caseSize})`, hh: H / 2, rad: 0.2 });
     this.crates.push(ent);
     return ent;
   }
@@ -57,8 +57,8 @@ export class Delivery {
   arrive(items) {
     let n = this.alive().length, count = 0;
     for (const [id, qty] of Object.entries(items)) {
-      const def = this.game.FOOD[id];
-      for (let k = 0; def && k < Math.round(qty / CASE_SIZE); k++, count++) this.spawnCrate(def, n++);
+      const def = this.game.CATALOG[id];
+      for (let k = 0; def && k < Math.round(qty / def.caseSize); k++, count++) this.spawnCrate(def, n++);
     }
     return count;
   }
@@ -81,6 +81,6 @@ export class Delivery {
     return this.alive().map((e) => e.food.id);
   }
   restore(ids) {
-    (ids || []).forEach((id, i) => this.game.FOOD[id] && this.spawnCrate(this.game.FOOD[id], i));
+    (ids || []).forEach((id, i) => this.game.CATALOG[id] && this.spawnCrate(this.game.CATALOG[id], i));
   }
 }

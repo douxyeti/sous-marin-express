@@ -2,6 +2,7 @@
 // (prendre, poser une garniture, couper le pain, presser une sauce, enfourner, emballer…).
 import * as THREE from 'three';
 import { makePiece } from './food.js';
+import { LOAF_LEN } from './props.js';
 
 const REACH = 2.3;
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -153,6 +154,22 @@ export class Hands {
         }
       }
       const board = t?.tag?.type === 'planche' || t?.onBoard;
+      // pâtons : ils vont au four à pain, pas sur la planche
+      if (h.kind === 'caisse' && h.food.isBread) {
+        if (t?.tag?.type === 'fourpain') return g.bakery.state !== 'vide'
+          ? { text: 'Four à pain occupé', run: () => g.msg('Le four à pain est occupé : sors d’abord la plaque.') }
+          : { text: `Enfourner : ${h.food.name}`, run: () => { this.letGo(); g.bakery.load(h); } };
+        if (board || t?.bin || t?.tag?.type === 'armoire') return { text: 'À cuire d’abord', run: () => g.msg('Ces pâtons sont crus : enfourne-les dans le four à pain.') };
+      }
+      // plaque sortie du four : les pains cuits se rangent dans l'armoire
+      if (h.kind === 'plaque' && t?.tag?.type === 'armoire') {
+        return h.burnt
+          ? { text: 'Pains brûlés', run: () => g.msg('Ces pains sont brûlés : jette la plaque à la poubelle.') }
+          : { text: `Ranger les pains : ${h.bread.short}`, run: () => { this.letGo(); g.inv.add('pain_' + h.bread.id, h.qty); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
+      }
+      // un pain entier en main : on peut le remettre dans l'armoire
+      if (h.kind === 'pain' && h.len > 0.2 && t?.tag?.type === 'armoire')
+        return { text: `Remettre le pain : ${h.bread.short}`, run: () => { this.letGo(); g.inv.add('pain_' + h.bread.id, 1); this.physics.remove(h); g.sound.play('depose'); } };
       if (h.kind === 'caisse') {
         if (board) return g.prep.busy
           ? { text: 'Planche occupée', run: () => g.msg('Finis d’abord de couper ce qui est sur la planche.') }
@@ -169,7 +186,7 @@ export class Hands {
       if (h.kind === 'couteau' && board && g.prep.busy)
         return { text: `Couper : ${g.prep.item.def.name} (${g.prep.item.left} coup${g.prep.item.left > 1 ? 's' : ''})`, run: () => g.prep.cut() };
       if (t?.tag?.type === 'poubelle') {
-        if (h.kind === 'caisse' || h.kind === 'prepare') return { text: h.kind === 'caisse' ? 'Jeter la caisse' : 'Jeter le bac préparé', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
+        if (h.kind === 'caisse' || h.kind === 'prepare' || h.kind === 'plaque') return { text: h.kind === 'caisse' ? 'Jeter la caisse' : h.kind === 'plaque' ? 'Jeter la plaque' : 'Jeter le bac préparé', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
         if (h.kind === 'sandwich') return { text: 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
         if (h.kind === 'pain') return { text: 'Jeter le pain', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); } };
         return { text: 'Pas à la poubelle', run: () => g.msg('Cet objet ne va pas à la poubelle.') };
@@ -185,6 +202,18 @@ export class Hands {
     if (!t) return null;
     if (t.tag?.type === 'poubelle') return null;
     if ((t.tag?.type === 'planche' || t.onBoard) && g.prep.busy) return { text: 'Prends le couteau de chef pour couper', run: () => g.msg('Prends le couteau de chef, puis touche la planche.') };
+    if (t.tag?.type === 'fourpain') {
+      const b = g.bakery;
+      if (b.state === 'pret' || b.state === 'brule') return { text: b.state === 'pret' ? 'Sortir la plaque de pains cuits' : 'Sortir la plaque brûlée', run: () => this.grab(b.take(), 0.7) };
+      return b.state === 'cuisson'
+        ? { text: b.status(), run: () => g.msg('La cuisson n’est pas finie.') }
+        : { text: 'Four à pain vide', run: () => g.msg('Apporte une caisse de pâtons et touche le four à pain.') };
+    }
+    if (t.tag?.type === 'armoire') {
+      const shelf = g.world.cabinet.shelfAt(t.point.y), id = 'pain_' + shelf.bread.id, n = g.inv.get(id);
+      if (n <= 0) return { text: `Plus de pain ${shelf.bread.short.toLowerCase()}`, run: () => g.msg(`Plus de pain ${shelf.bread.short.toLowerCase()} : commande des pâtons et cuis-les.`) };
+      return { text: `Prendre un pain : ${shelf.bread.short} (reste ${n})`, run: () => { g.inv.add(id, -1); this.grab(g.props.makeLoaf(shelf.bread, LOAF_LEN, g.world.cabinet.front.clone().setY(shelf.y)), 0.6); } };
+    }
     if (t.tag?.type === 'caisse') return { text: 'Encaisser', run: () => g.service.checkout() };
     if (t.customer) return null;
     if (t.bin) {
@@ -424,7 +453,8 @@ export class Hands {
     this.crossEl.classList.toggle('hot', !!text);
     let hint = '';
     if (this.held?.kind === 'sauce') hint = 'Maintenir sur le sous-marin : presser · Toucher le rail : ranger la bouteille';
-    else if (this.held?.kind === 'caisse') hint = 'Porte la caisse à la planche du comptoir arrière et touche la planche';
+    else if (this.held?.kind === 'caisse') hint = this.held.food.isBread ? 'Porte ces pâtons au four à pain et touche le four' : 'Porte la caisse à la planche du comptoir arrière et touche la planche';
+    else if (this.held?.kind === 'plaque') hint = this.held.burnt ? 'Pains brûlés : à la poubelle' : 'Touche l’armoire à pain pour ranger les pains';
     else if (this.held?.kind === 'prepare') hint = `Porte ce bac au bac « ${this.held.food.name} » du comptoir avant et touche-le`;
     else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';

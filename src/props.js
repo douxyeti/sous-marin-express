@@ -43,20 +43,11 @@ export function spawnProps({ scene, physics, T }) {
   };
 
   const slots = BREADS.map((bread, i) => ({ bread, home: new THREE.Vector3(-3.05, 0.975, -0.88 + i * 0.094), ent: null, wait: 0 }));
-  for (const s of slots) s.ent = out.makeLoaf(s.bread, LOAF_LEN, s.home);
+  out.crusts = crusts;
 
   out.slots = slots;
   out.update = (dt) => {
-    for (const s of slots) {
-      const e = s.ent;
-      const gone = !e || e.dead || e.mesh.position.distanceTo(s.home) > 0.3;
-      if (!gone) { s.wait = 0; continue; }
-      s.wait += dt;
-      if (s.wait > 1.2) {
-        s.ent = out.makeLoaf(s.bread, LOAF_LEN, s.home);
-        s.wait = 0;
-      }
-    }
+    // les pains viennent maintenant de l'armoire à pain : rien ne réapparaît tout seul
     out.loaves = out.loaves.filter((e) => !e.dead);
   };
 

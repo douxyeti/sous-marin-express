@@ -3,8 +3,8 @@ import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
 import { BIN_CAPACITY } from './food.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
-const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5 };
-const GROUPS = [['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
+const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5, pain: 3 };
+const GROUPS = [['pain', 'Pains (pâtons à cuire au four à pain)'], ['viande', 'Viandes'], ['fromage', 'Fromages'], ['legume', 'Légumes']];
 const TARGET = 30; // stock visé par le bouton « quantités conseillées »
 const LOW = 12; // en dessous, le bac est jugé bas
 const DELIVERY_SECONDS = 25;
@@ -47,13 +47,14 @@ export class Tablet {
 
   // Un bac ne déborde pas : on ne commande pas plus que la place libre.
   maxCases(id) {
-    return Math.max(0, Math.floor((BIN_CAPACITY * 1.5 - this.game.inv.get(id)) / CASE_SIZE));
+    const def = this.game.CATALOG[id];
+    return Math.max(0, Math.floor(((def.isBread ? 18 : BIN_CAPACITY * 1.5) - this.game.inv.get(id)) / def.caseSize));
   }
   price(def) {
     return CASE_PRICE[def.cat];
   }
   total() {
-    return Object.entries(this.qty).reduce((n, [id, q]) => n + q * this.price(this.game.FOOD[id]), 0);
+    return Object.entries(this.qty).reduce((n, [id, q]) => n + q * this.price(this.game.CATALOG[id]), 0);
   }
 
   // Pré-remplit la commande : seulement les bacs bas (12 morceaux ou moins), les plus vides d'abord,
@@ -61,11 +62,11 @@ export class Tablet {
   suggest() {
     this.qty = {};
     let budget = this.game.service.cash;
-    const low = Object.values(this.game.FOOD)
-      .filter((d) => this.game.inv.get(d.id) <= LOW)
+    const low = Object.values(this.game.CATALOG)
+      .filter((d) => this.game.inv.get(d.id) <= (d.isBread ? 3 : LOW))
       .sort((x, y) => this.game.inv.get(x.id) - this.game.inv.get(y.id));
     for (const def of low) {
-      let q = Math.min(this.maxCases(def.id), Math.ceil((TARGET - this.game.inv.get(def.id)) / CASE_SIZE));
+      let q = Math.min(this.maxCases(def.id), Math.ceil(((def.isBread ? 8 : TARGET) - this.game.inv.get(def.id)) / def.caseSize));
       while (q > 0 && q * this.price(def) > budget + 1e-9) q--;
       if (q > 0) {
         this.qty[def.id] = q;
@@ -98,7 +99,7 @@ export class Tablet {
   costOf(item) {
     const per = (cat) => CASE_PRICE[cat] / CASE_SIZE;
     const meat = Object.values(RECIPES[item.id]).reduce((n, q) => n + q, 0) * per('viande');
-    return meat + CHEESE_PORTION * per('fromage') + (item.id === 'jardinier' ? 15 : 9) * per('legume');
+    return CASE_PRICE.pain / 12 + meat + CHEESE_PORTION * per('fromage') + (item.id === 'jardinier' ? 15 : 9) * per('legume');
   }
 
   renderAccounts() {
@@ -164,8 +165,8 @@ export class Tablet {
     if (this.tab === 'prix') { this.renderPrices(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {
-      html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${CASE_SIZE}</small></h3>`;
-      for (const def of Object.values(g.FOOD).filter((d) => d.cat === cat)) {
+      html += `<h3>${title} <small>${prix(CASE_PRICE[cat])} la caisse de ${cat === 'pain' ? 6 : CASE_SIZE}</small></h3>`;
+      for (const def of Object.values(g.CATALOG).filter((d) => d.cat === cat)) {
         const n = g.inv.get(def.id), q = this.qty[def.id] || 0;
         const cls = n <= 0 ? 'vide' : n <= 8 ? 'bas' : '';
         const arrive = this.pending?.items[def.id] ? ` <i>+${this.pending.items[def.id]} en route</i>` : '';
@@ -191,7 +192,7 @@ export class Tablet {
     const g = this.game, svc = g.service, total = this.total();
     if (this.pending || total <= 0 || total > svc.cash + 1e-9) return;
     const items = {};
-    for (const [id, q] of Object.entries(this.qty)) if (q > 0) items[id] = q * CASE_SIZE;
+    for (const [id, q] of Object.entries(this.qty)) if (q > 0) items[id] = q * this.game.CATALOG[id].caseSize;
     const cases = Object.values(this.qty).reduce((n, q) => n + q, 0);
     svc.book('achat', `Commande au fournisseur (${cases} caisse${cases > 1 ? 's' : ''})`, -total);
     svc.spent = (svc.spent || 0) + total;
