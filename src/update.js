@@ -1,5 +1,6 @@
 // Bandeau de mise à jour : annonce une version installée, et propose de recharger quand une plus récente est en ligne.
 const KEY = 'sous-marin-express.version';
+const CHECK_EVERY_MS = 20 * 1000; // le bandeau apparaît en direct, au plus 20 s après une publication
 const el = () => document.getElementById('update');
 
 const read = async (fresh) => {
@@ -38,7 +39,8 @@ export async function initUpdates() {
     show(`Mise à jour disponible (version ${live.version}) — touche ici pour l'installer`, () => location.reload());
     return true;
   };
-  setInterval(check, 3 * 60 * 1000);
+  setInterval(check, CHECK_EVERY_MS);
+  addEventListener('online', check);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   return { version: mine.version, check };
 }
