@@ -1,8 +1,15 @@
 {
-  "version": 30,
+  "version": 31,
   "date": "2026-11-29",
-  "notes": "Mode léger automatique pour les boîtiers télé. Mises à jour sans rien toucher.",
+  "notes": "Bouton « Plein écran » sur l’écran d’accueil : il cache les barres du navigateur.",
   "history": [
+    {
+      "v": 31,
+      "items": [
+        "Écran d’accueil : bouton « Plein écran (cacher les barres) ».",
+        "Ton choix est gardé : la fois suivante, le plein écran se met quand tu entres dans le resto."
+      ]
+    },
     {
       "v": 30,
       "items": [

@@ -242,6 +242,26 @@ async function boot() {
 
   // ----- accueil / pause -----
   const start = $('start'), play = $('play'), hud = $('hud');
+  // ----- plein écran : cache les barres du navigateur -----
+  const root = document.documentElement;
+  const fsRequest = root.requestFullscreen || root.webkitRequestFullscreen;
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const wantFull = () => { try { return localStorage.getItem('sous-marin-express.plein') === '1'; } catch { return false; } };
+  const goFull = () => { try { const p = fsRequest?.call(root); p?.catch?.(() => {}); } catch { /* refusé par le navigateur */ } };
+  const fullBtn = $('fullbtn');
+  const showFull = () => {
+    fullBtn.hidden = !fsRequest || standalone;
+    fullBtn.textContent = isFull() ? 'Quitter le plein écran' : 'Plein écran (cacher les barres)';
+  };
+  fullBtn.addEventListener('click', () => {
+    const on = !isFull();
+    try { localStorage.setItem('sous-marin-express.plein', on ? '1' : '0'); } catch { /* stockage indisponible */ }
+    if (on) goFull();
+    else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  });
+  addEventListener('fullscreenchange', showFull);
+  addEventListener('webkitfullscreenchange', showFull);
+  showFull();
   $('keys-desktop').hidden = coarse;
   $('keys-touch').hidden = !coarse;
   const summaryEl = $('summary');
@@ -253,7 +273,8 @@ async function boot() {
     game.sound.unlock();
     // Plein écran par programme : seulement hors iPhone/iPad. Sur ces appareils, Safari y ajoute son bouton « X »
     // et ses avertissements ; le vrai plein écran sans rien autour s'obtient en installant le jeu sur l'écran d'accueil.
-    if (coarse && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    // iPhone/iPad : seulement si tu as choisi le bouton « Plein écran » (Safari y ajoute son petit X).
+    if (coarse && (!isIOS || wantFull()) && !isFull()) goFull();
     if (!game.service.running) game.service.startDay();
     if (!coarse) player.requestLock();
     document.body.classList.toggle('pointer-free', !player.aimCenter);
