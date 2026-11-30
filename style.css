@@ -566,3 +566,4 @@ h1 span { color: var(--tomato); font-style: italic; }
 #padmenu .reglage .rang { justify-content: center; }
 #padstatus { margin: 6px 0 0; padding: 7px 10px; border-radius: 9px; background: rgba(232, 176, 74, .16); color: #ffdf9e; font-size: 13px; text-align: center; }
 #padstatus.ok { background: rgba(47, 122, 63, .32); color: #a6e8ba; }
+#padstatus { white-space: pre-line; }

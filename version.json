@@ -1,8 +1,14 @@
 {
-  "version": 26,
+  "version": 27,
   "date": "2026-11-29",
-  "notes": "Mise à jour qui ne tourne plus en boucle. Ingrédients, croustilles et biscuits plus réalistes.",
+  "notes": "Dépannage manette : l’écran d’accueil affiche le signal reçu de la manette et de la télécommande.",
   "history": [
+    {
+      "v": 27,
+      "items": [
+        "Écran d’accueil : la ligne « Manette » montre aussi le signal brut reçu (boutons, axes, dernière touche)."
+      ]
+    },
     {
       "v": 26,
       "items": [

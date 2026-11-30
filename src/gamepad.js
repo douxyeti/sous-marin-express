@@ -68,6 +68,7 @@ export class Pad {
     addEventListener('gamepaddisconnected', () => { if (this.isOpen) this.render(); });
     // Télécommande (Fire TV, etc.) ou clavier dans les menus : flèches pour changer de bouton, centre ou Entrée pour valider.
     addEventListener('keydown', (e) => {
+      this.lastKey = `${e.key || '?'} (${e.keyCode})`;
       const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
       const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
       if (!dir && !ok) return;
@@ -152,11 +153,23 @@ export class Pad {
     const text = list.length
       ? `Manette vue : ${list.map((p) => `${this.shortName(p)} (${p.buttons.length} boutons)`).join(' · ')}`
       : navigator.getGamepads ? 'Manette : aucune vue. Appuie sur un bouton de la manette.' : 'Manette : ce navigateur ne sait pas lire les manettes.';
-    if (text !== this.statusText) { this.statusText = text; this.statusEl.textContent = text; this.statusEl.classList.toggle('ok', !!list.length); }
+    // signal brut : ce que le navigateur donne vraiment, avant tout réglage (sert au dépannage)
+    const raw = list.map((p) => {
+      const b = p.buttons.map((x, i) => (x.pressed || x.value > 0.5 ? i : -1)).filter((i) => i >= 0);
+      const a = p.axes.map((v, i) => (Math.abs(v) > 0.3 ? `${i}:${v.toFixed(1)}` : '')).filter(Boolean);
+      return `boutons [${b.join(',')}] axes [${a.join(' ')}] ${p.mapping || 'non standard'}`;
+    }).join(' | ');
+    const full = `${text}
+Signal : ${raw || 'rien'} · touche : ${this.lastKey || 'aucune'}${this.error ? `
+Erreur : ${this.error}` : ''}`;
+    if (full !== this.statusText) { this.statusText = full; this.statusEl.textContent = full; this.statusEl.classList.toggle('ok', !!list.length); }
   }
 
   update(dt) {
+    try { this.step(dt); } catch (err) { this.error = String(err?.message || err); }
     this.showStatus();
+  }
+  step(dt) {
     const gp = this.pad, player = this.game.player;
     if (!gp) { player.pad.x = player.pad.y = 0; player.pad.run = false; return; }
     if (this.capture) { this.captureStep(gp, dt); return; }
