@@ -1,8 +1,14 @@
 {
-  "version": 32,
+  "version": 33,
   "date": "2026-11-29",
-  "notes": "Viseur tactile : un anneau suit ton doigt et une onde marque l’endroit touché.",
+  "notes": "Le viseur tactile ne s’affiche plus sous le pouce qui sert à marcher.",
   "history": [
+    {
+      "v": 33,
+      "items": [
+        "Viseur tactile : plus d’anneau à gauche sous le pouce qui sert à marcher. Il reste pour le doigt qui touche et clique."
+      ]
+    },
     {
       "v": 32,
       "items": [

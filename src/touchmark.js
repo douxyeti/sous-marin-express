@@ -25,6 +25,12 @@ export function initTouchMarks() {
     place(wave, e);
     layer.appendChild(wave);
     setTimeout(() => wave.remove(), 600);
+    // le pouce qui sert à marcher (manette tactile à gauche) n'a pas de viseur : on le retire aussitôt
+    el.style.visibility = wave.style.visibility = 'hidden';
+    setTimeout(() => {
+      if (window.__game?.player.stick.id === e.pointerId) { dots.delete(e.pointerId); el.remove(); wave.remove(); }
+      else el.style.visibility = wave.style.visibility = '';
+    }, 0);
   }, true);
   addEventListener('pointermove', (e) => { const el = dots.get(e.pointerId); if (el) place(el, e); }, true);
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => drop(e.pointerId), true);
