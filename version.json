@@ -1,8 +1,17 @@
 {
-  "version": 27,
+  "version": 28,
   "date": "2026-11-29",
-  "notes": "Dépannage manette : l’écran d’accueil affiche le signal reçu de la manette et de la télécommande.",
+  "notes": "Manette : plus de menu bloqué. La manette qui bouge est celle que le jeu écoute.",
   "history": [
+    {
+      "v": 28,
+      "items": [
+        "Le menu manette ne s’ouvre plus tout seul et ne reste plus bloqué.",
+        "Un bouton annoncé « enfoncé » en permanence est ignoré.",
+        "Avec plusieurs manettes vues (télécommande comprise), le jeu écoute celle qui bouge.",
+        "Un réglage sans réponse s’annule tout seul après 25 secondes. La télécommande peut le passer ou l’annuler."
+      ]
+    },
     {
       "v": 27,
       "items": [

@@ -73,7 +73,7 @@ export class Pad {
       const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
       if (!dir && !ok) return;
       const screen = this.screen();
-      if (!screen || this.capture) return;
+      if (!screen) return;
       e.preventDefault();
       e.stopPropagation();
       this.game.player.keys.clear();
@@ -82,6 +82,7 @@ export class Pad {
       else this.focusEl?.click();
     }, true);
     this.statusEl = document.getElementById('padstatus');
+    this.signalEl = this.el.querySelector('.signal');
     // souris ou doigt : on quitte le mode manette
     addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.setActive(false); });
     addEventListener('pointerdown', (e) => { if (e.isTrusted) this.setActive(false); });
@@ -95,7 +96,37 @@ export class Pad {
   }
   get pad() {
     const list = this.pads();
-    return list.find((g) => g.id === this.store.chosen) || list[0] || null;
+    return list.find((g) => g.id === this.store.chosen) || list.find((g) => this.keyOf(g) === this.activeKey) || list[0] || null;
+  }
+  keyOf(gp) {
+    return gp.index + '|' + gp.id;
+  }
+  // État de repos d'une manette, noté la première fois qu'on la voit : certains appareils (télécommande,
+  // adaptateur) annoncent un bouton enfoncé ou un axe décalé en permanence. On les ignore tant qu'ils ne changent pas.
+  base(gp) {
+    this.bases ||= new Map();
+    const k = this.keyOf(gp);
+    let b = this.bases.get(k);
+    if (!b) {
+      b = { stuck: new Set(), rest: [...gp.axes] };
+      gp.buttons.forEach((x, i) => { if (x.pressed || x.value > 0.5) b.stuck.add(i); });
+      this.bases.set(k, b);
+    }
+    for (const i of b.stuck) { const x = gp.buttons[i]; if (!x || !(x.pressed || x.value > 0.5)) b.stuck.delete(i); }
+    return b;
+  }
+  pressed(gp, i) {
+    const x = gp.buttons[i];
+    return !!x && (x.pressed || x.value > 0.5) && !this.base(gp).stuck.has(i);
+  }
+  axis(gp, a) {
+    const v = gp.axes[a] || 0, r = this.base(gp).rest[a] || 0;
+    return Math.abs(r) > 0.5 ? v - r : v;
+  }
+  // Laquelle bouge ? Celle-là devient la manette écoutée (sauf si tu en as choisi une dans le menu).
+  findActive() {
+    for (const gp of this.pads())
+      if (gp.buttons.some((x, i) => this.pressed(gp, i)) || gp.axes.some((v, a) => Math.abs(this.axis(gp, a)) > 0.6)) { this.activeKey = this.keyOf(gp); return; }
   }
   cfg(gp) {
     return (this.store.byId[gp.id] ||= defaults(gp.mapping === 'standard'));
@@ -123,16 +154,13 @@ export class Pad {
   // ----- lecture de la manette -----
   held(gp, bind) {
     if (!bind) return false;
-    if (bind.b != null) {
-      const b = gp.buttons[bind.b];
-      return !!b && (b.pressed || b.value > 0.5);
-    }
+    if (bind.b != null) return this.pressed(gp, bind.b);
     return Math.abs((gp.axes[bind.a] ?? 9) - bind.v) < 0.25;
   }
   read(gp, cfg) {
     const b = {};
     for (const [id] of BUTTONS) b[id] = this.held(gp, cfg.phys[id]);
-    const ax = (k) => (gp.axes[cfg.sticks[k].a] || 0) * cfg.sticks[k].s;
+    const ax = (k) => this.axis(gp, cfg.sticks[k].a) * cfg.sticks[k].s;
     return { b, lx: dead(ax('lx')), ly: dead(ax('ly')), rx: dead(ax('rx')), ry: dead(ax('ry')) };
   }
 
@@ -151,7 +179,7 @@ export class Pad {
   showStatus() {
     const list = this.pads();
     const text = list.length
-      ? `Manette vue : ${list.map((p) => `${this.shortName(p)} (${p.buttons.length} boutons)`).join(' · ')}`
+      ? `Manette vue : ${list.map((p) => `${p === this.pad ? '▶ ' : ''}${this.shortName(p)} (${p.buttons.length} boutons)`).join(' · ')}`
       : navigator.getGamepads ? 'Manette : aucune vue. Appuie sur un bouton de la manette.' : 'Manette : ce navigateur ne sait pas lire les manettes.';
     // signal brut : ce que le navigateur donne vraiment, avant tout réglage (sert au dépannage)
     const raw = list.map((p) => {
@@ -162,7 +190,10 @@ export class Pad {
     const full = `${text}
 Signal : ${raw || 'rien'} · touche : ${this.lastKey || 'aucune'}${this.error ? `
 Erreur : ${this.error}` : ''}`;
-    if (full !== this.statusText) { this.statusText = full; this.statusEl.textContent = full; this.statusEl.classList.toggle('ok', !!list.length); }
+    if (full !== this.statusText) {
+      this.statusText = full;
+      for (const el of [this.statusEl, this.signalEl]) { el.textContent = full; el.classList.toggle('ok', !!list.length); }
+    }
   }
 
   update(dt) {
@@ -170,6 +201,7 @@ Erreur : ${this.error}` : ''}`;
     this.showStatus();
   }
   step(dt) {
+    this.findActive();
     const gp = this.pad, player = this.game.player;
     if (!gp) { player.pad.x = player.pad.y = 0; player.pad.run = false; return; }
     if (this.capture) { this.captureStep(gp, dt); return; }
@@ -238,11 +270,12 @@ Erreur : ${this.error}` : ''}`;
     // nouvel écran : on repart de son bouton principal
     if (root !== this.lastRoot) { this.lastRoot = root; this.focus(null); this.focusSig = null; }
     // le bouton choisi a pu être redessiné (la tablette se réaffiche après chaque appui) : on le retrouve
+    if (this.capture && this.focusEl && !this.focusEl.dataset.cancel && !this.focusEl.dataset.skip) this.focus(null);
     if (!this.focusEl || !list.includes(this.focusEl)) {
       const again = this.focusSig && list.find((b) => this.sig(b) === this.focusSig);
       this.focusEl?.classList.remove('padfocus');
       this.focusEl = null;
-      this.focus(again || list.find((b) => b.id === 'play') || list.find((b) => !b.classList.contains('fermer') && b.id !== 'tab-close') || list[0] || null);
+      this.focus(list.find((b) => b.dataset.cancel) || again || list.find((b) => b.id === 'play') || list.find((b) => !b.classList.contains('fermer') && b.id !== 'tab-close') || list[0] || null);
     }
     return list;
   }
@@ -383,6 +416,7 @@ Erreur : ${this.error}` : ''}`;
     const c = this.capture, st = c.steps[c.i];
     c.text = st.text;
     c.label = c.steps.length > 1 ? `${c.i + 1} / ${c.steps.length}` : '';
+    c.idle = 0;
     c.wait = true; // on attend d'abord que tout soit relâché, revenu à la position de repos
     c.hold = 0;
     c.found = null;
@@ -390,7 +424,7 @@ Erreur : ${this.error}` : ''}`;
   // Ce qui est actionné en ce moment : un bouton, ou un axe sorti de sa position de repos.
   detect(gp, c, sticks) {
     if (!sticks) {
-      const i = gp.buttons.findIndex((b) => b.pressed || b.value > 0.6);
+      const i = gp.buttons.findIndex((b, k) => this.pressed(gp, k));
       if (i >= 0) return { b: i };
     }
     let best = -1, amount = 0.55;
@@ -400,6 +434,13 @@ Erreur : ${this.error}` : ''}`;
   }
   captureStep(gp, dt) {
     const c = this.capture, st = c.steps[c.i];
+    c.idle = (c.idle || 0) + dt;
+    if (c.idle > 25) {
+      this.capture = null;
+      this.game.msg('Réglage annulé : aucun bouton reçu.');
+      this.render();
+      return;
+    }
     // en mode « changer un bouton », on lit la manette déjà réglée ; en réglage, on lit les signaux bruts
     if (st.kind === 'remap') {
       const s = this.read(gp, this.cfg(gp)), hit = BUTTONS.map(([id]) => id).find((id) => s.b[id]);
@@ -409,7 +450,7 @@ Erreur : ${this.error}` : ''}`;
     }
     // position de repos des axes : mesurée une fois, manette immobile depuis un tiers de seconde
     if (!c.rest) {
-      const still = !gp.buttons.some((b) => b.pressed) && !!c.last && gp.axes.every((v, a) => Math.abs(v - c.last[a]) < 0.03);
+      const still = !gp.buttons.some((b, k) => this.pressed(gp, k)) && !!c.last && gp.axes.every((v, a) => Math.abs(v - c.last[a]) < 0.03);
       c.last = [...gp.axes];
       c.calm = still ? (c.calm || 0) + dt : 0;
       if (c.calm >= 0.33) c.rest = [...gp.axes];
