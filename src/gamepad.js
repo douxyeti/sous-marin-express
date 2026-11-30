@@ -60,6 +60,7 @@ export class Pad {
     this.body = this.el.querySelector('.corps');
     this.el.querySelector('.fermer').addEventListener('click', () => this.close());
     this.body.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('click', (e) => { if (e.target === this.el) this.close(); });
     document.getElementById('padbtn').addEventListener('click', () => this.open());
     addEventListener('gamepadconnected', (e) => {
       game.msg(`Manette branchée : ${this.shortName(e.gamepad)}`);
@@ -69,6 +70,11 @@ export class Pad {
     // Télécommande (Fire TV, etc.) ou clavier dans les menus : flèches pour changer de bouton, centre ou Entrée pour valider.
     addEventListener('keydown', (e) => {
       this.lastKey = `${e.key || '?'} (${e.keyCode})`;
+      if (['Escape', 'GoBack', 'BrowserBack', 'Backspace'].includes(e.key) || e.keyCode === 4) {
+        const scr = this.screen();
+        if (scr && scr.id !== 'start') { e.preventDefault(); this.back(scr); }
+        return;
+      }
       const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
       const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
       if (!dir && !ok) return;
@@ -244,7 +250,7 @@ Erreur : ${this.error}` : ''}`;
     if (hands.held && (s.b[A.near] || s.b[A.far])) hands.dist = Math.max(0.4, Math.min(1.15, hands.dist + (s.b[A.far] ? 0.6 : -0.6) * dt));
     if (down(A.center)) player.pitch = -0.2;
     if (down(A.pause)) this.pauseGame();
-    if (down(A.menu)) { this.pauseGame(); this.open(); }
+    if (down(A.menu) && cfg.calibrated) { this.pauseGame(); this.open(); }
   }
 
   // ----- dans les menus : flèches ou stick gauche pour changer de bouton, × valide, ○ revient -----
@@ -275,7 +281,7 @@ Erreur : ${this.error}` : ''}`;
       const again = this.focusSig && list.find((b) => this.sig(b) === this.focusSig);
       this.focusEl?.classList.remove('padfocus');
       this.focusEl = null;
-      this.focus(list.find((b) => b.dataset.cancel) || again || list.find((b) => b.id === 'play') || list.find((b) => !b.classList.contains('fermer') && b.id !== 'tab-close') || list[0] || null);
+      this.focus(list.find((b) => b.dataset.cancel) || again || (root === this.el && list.find((b) => b.classList.contains('fermer'))) || list.find((b) => b.id === 'play') || list.find((b) => !b.classList.contains('fermer') && b.id !== 'tab-close') || list[0] || null);
     }
     return list;
   }
@@ -313,10 +319,7 @@ Erreur : ${this.error}` : ''}`;
       if (root.id === 'start') document.getElementById('play').click();
       else this.back(root);
     }
-    if (down('select')) {
-      if (this.isOpen) this.close();
-      else if (root.id === 'start') this.open();
-    }
+    if (down('select') && this.isOpen) this.close();
     if (root.id === 'tablet' && (down('l1') || down('r1'))) {
       const tabs = [...root.querySelectorAll('.tabs button')], i = tabs.findIndex((b) => b.classList.contains('on'));
       tabs[(i + (down('r1') ? 1 : tabs.length - 1)) % tabs.length].click();
@@ -450,10 +453,11 @@ Erreur : ${this.error}` : ''}`;
     }
     // position de repos des axes : mesurée une fois, manette immobile depuis un tiers de seconde
     if (!c.rest) {
-      const still = !gp.buttons.some((b, k) => this.pressed(gp, k)) && !!c.last && gp.axes.every((v, a) => Math.abs(v - c.last[a]) < 0.03);
+      const still = !gp.buttons.some((b, k) => this.pressed(gp, k)) && !!c.last && gp.axes.every((v, a) => Math.abs(v - c.last[a]) < 0.15);
       c.last = [...gp.axes];
       c.calm = still ? (c.calm || 0) + dt : 0;
-      if (c.calm >= 0.33) c.rest = [...gp.axes];
+      c.settle = (c.settle || 0) + dt;
+      if (c.calm >= 0.33 || c.settle > 1.5) c.rest = [...gp.axes];
       return;
     }
     const got = this.detect(gp, c, st.kind === 'stick');

@@ -1,8 +1,15 @@
 {
-  "version": 28,
+  "version": 29,
   "date": "2026-11-29",
-  "notes": "Manette : plus de menu bloqué. La manette qui bouge est celle que le jeu écoute.",
+  "notes": "La fenêtre de la manette ne s’ouvre plus toute seule.",
   "history": [
+    {
+      "v": 29,
+      "items": [
+        "La fenêtre « Manette » ne s’ouvre que si tu choisis son bouton.",
+        "Elle se ferme avec ✕, avec la touche Retour de la télécommande, ou en touchant à côté."
+      ]
+    },
     {
       "v": 28,
       "items": [
