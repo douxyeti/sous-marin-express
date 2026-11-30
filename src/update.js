@@ -9,13 +9,36 @@ const read = async (fresh) => {
   return r.ok ? r.json() : null;
 };
 
+// Installe la version en ligne, puis recharge seulement quand elle est prête.
+async function install(b) {
+  b.textContent = 'Installation de la mise à jour…';
+  b.classList.add('on');
+  b.onclick = null;
+  const wait = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
+  try {
+    // 1. les fichiers déjà chargés par cette page sont redemandés au site, sans passer par la mémoire du navigateur
+    const mine = performance.getEntriesByType('resource').map((e) => e.name)
+      .filter((u) => u.startsWith(location.origin) && /\.(js|css|json|html|webmanifest)(\?|$)/.test(u)).map((u) => u.split('?')[0]);
+    const urls = [...new Set([location.origin + location.pathname, new URL('version.json', location.href).href, ...mine])];
+    await wait(Promise.all(urls.map((u) => fetch(u, { cache: 'reload' }).catch(() => null))), 12000);
+    // 2. le nouveau service worker est installé et activé avant de recharger
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await wait(reg.update().catch(() => null), 8000);
+      const w = reg.installing || reg.waiting;
+      if (w) await wait(new Promise((res) => w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); })), 15000);
+    }
+  } catch { /* on recharge quand même */ }
+  location.reload();
+}
+
 function banner(text, action) {
   const b = el();
   b.textContent = text;
   b.classList.add('on');
   b.onclick = () => {
-    b.classList.remove('on');
-    action?.();
+    if (action) action(b);
+    else b.classList.remove('on');
   };
 }
 
@@ -49,7 +72,7 @@ export async function initUpdates() {
     const live = await read(true).catch(() => null);
     if (!live || live.version <= mine.version || live.version === offered) return false;
     offered = live.version;
-    banner(`Mise à jour disponible (version ${live.version}) — touche ici pour l'installer`, () => location.reload());
+    banner(`Mise à jour disponible (version ${live.version}) — touche ici pour l'installer`, install);
     return true;
   };
   setInterval(check, CHECK_EVERY_MS);

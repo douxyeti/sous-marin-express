@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // cache en repli (le jeu démarre hors ligne).
-const CACHE = 'sous-marin-v26';
+const CACHE = 'sous-marin-v27';
 const SHELL = [
   './',
   './index.html',
@@ -102,7 +102,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    // « no-cache » : on redemande toujours le fichier au site (réponse légère s'il n'a pas changé),
+    // sinon le navigateur ressert l'ancienne version pendant 10 minutes après une publication
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((res) => {
         // les vérifications de version (adresse avec « ? ») ne vont pas dans le cache
         if (res.ok && !new URL(req.url).search) {

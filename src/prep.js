@@ -61,7 +61,7 @@ export class Prep {
     const def = crate.food;
     this.game.physics.remove(crate);
     this.item = { def, left: CUTS };
-    this.whole = new THREE.Mesh(this.wholeGeometry(def), def.mat);
+    this.whole = new THREE.Mesh(this.wholeGeometry(def), def.whole || def.mat);
     this.whole.position.set(-0.11, 0.05, 0);
     this.whole.castShadow = this.whole.receiveShadow = true;
     this.pile = new THREE.InstancedMesh(def.geo, def.mat, CASE_SIZE);

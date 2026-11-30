@@ -1,8 +1,18 @@
 {
-  "version": 25,
+  "version": 26,
   "date": "2026-11-29",
-  "notes": "Manette : menu pour choisir et régler ta manette (DualShock 2), boutons associés aux gestes du jeu.",
+  "notes": "Mise à jour qui ne tourne plus en boucle. Ingrédients, croustilles et biscuits plus réalistes.",
   "history": [
+    {
+      "v": 26,
+      "items": [
+        "La mise à jour ne tourne plus en boucle : le bouton installe la nouvelle version, puis recharge.",
+        "Bacs : tranches souples rangées en éventail, textures plus fines, vraies rondelles d’oignon, lanières de poivron, laitue émincée.",
+        "Fromages en triangles, suisse avec ses trous.",
+        "Croustilles : vrais sachets imprimés, quatre saveurs.",
+        "Biscuits bosselés avec leurs pépites, deux sortes."
+      ]
+    },
     {
       "v": 25,
       "items": [
