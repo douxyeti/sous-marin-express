@@ -32,6 +32,7 @@ export class Physics {
   // Un objet tenu en main ne bouscule plus les autres objets (bouteilles voisines, pains…) :
   // il ne touche que le décor. Relâché, il redevient un objet comme les autres.
   setHeld(ent, held) {
+    ent.inHand = held;
     for (const c of ent.colliders || []) c.setCollisionGroups(held ? HELD : FREE);
   }
 
@@ -122,6 +123,10 @@ export class Physics {
       const t = e.p1;
       // objet tombé hors du monde : retour à sa place
       if (t.y < -3 || Math.abs(t.x) > 12 || Math.abs(t.z) > 12) this.reset(e);
+      // couteau, bouteille ou salière resté par terre 3 secondes : il revient tout seul à sa place
+      if ((e.kind === 'couteau' || e.kind === 'sauce') && !e.inHand && t.y < 0.3) {
+        if ((e.floorT = (e.floorT || 0) + dt) > 3) { e.floorT = 0; this.reset(e); this.onReturn?.(e); }
+      } else e.floorT = 0;
       // un saut brusque (téléportation, rangement) ne se lisse pas
       if (e.p0.distanceToSquared(e.p1) > 0.09) {
         e.mesh.position.copy(e.p1);

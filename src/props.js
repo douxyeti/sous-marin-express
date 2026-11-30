@@ -97,7 +97,7 @@ export function spawnProps({ scene, physics, T }) {
     m.castShadow = m.receiveShadow = true;
     knife.add(m);
   }
-  knife.position.set(-2.5, 0.94, -1.4);
+  knife.position.set(-2.62, 0.94, -1.4);
   knife.rotation.x = Math.PI / 2;
   scene.add(knife);
   out.knife = physics.addBody(
@@ -105,6 +105,20 @@ export function spawnProps({ scene, physics, T }) {
     [R.ColliderDesc.cuboid(0.157, 0.014, 0.009).setDensity(900).setFriction(0.7).setRestitution(0.05)],
     { label: 'Couteau à pain', kind: 'couteau', hh: 0.012, rad: 0.02 },
   );
+  knifeRest(scene, physics, out.knife);
 
   return out;
+}
+
+// Porte-couteau : une réglette de bois à la place du couteau. La toucher fait revenir le couteau en main,
+// même s'il est tombé hors de portée.
+export function knifeRest(scene, physics, ent) {
+  const p = ent.home.p, y = p.y - 0.02;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.085), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 }));
+  m.position.set(p.x, y + 0.006, p.z);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  physics.tag(physics.staticBox(p.x, y + 0.006, p.z, 0.17, 0.006, 0.0425), { type: 'portecouteau', ent });
+  p.y += 0.012;
+  physics.reset(ent);
 }

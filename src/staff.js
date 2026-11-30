@@ -1,6 +1,6 @@
 // Les employés : on les embauche sur la tablette, on leur donne un poste, on paie leur salaire le soir.
 //  - « sousmarins » : prend un client du comptoir et fabrique son sous-marin, geste par geste, avec le vrai stock ;
-//  - « caisse »     : remet les accompagnements et encaisse ;
+//  - « caisse »     : encaisse, débarrasse les tables, range les accompagnements livrés, emballe, donne un coup de main ;
 //  - « preparation »: range la livraison (coupe, cuit, remplit les bacs).
 import * as THREE from 'three';
 import { Sandwich } from './sandwich.js';
@@ -21,6 +21,33 @@ export const POSTS = [
   ['repos', 'En pause'],
 ];
 const POST_NAME = Object.fromEntries(POSTS);
+// Description de tâches de chaque poste, affichée sur la tablette (par ordre de priorité).
+export const TASKS = {
+  sousmarins: [
+    'Prend un client du comptoir que personne ne sert',
+    'Sort le bon pain, ou un bol pour une salade',
+    'Garnit : viandes et fromage, puis légumes',
+    'Grille au four si le client l’a demandé',
+    'Met les sauces, ferme et emballe',
+    'Remet la commande au client à la caisse',
+  ],
+  caisse: [
+    'Encaisse le client et lui remet biscuits, croustilles et verre',
+    'Débarrasse les tables : ramasse les plateaux laissés en salle',
+    'Range les livraisons de biscuits, croustilles, verres et bols',
+    'Emballe un sous-marin fermé qui attend sur le comptoir',
+    'Caisse vide et client qui attend depuis 30 secondes : fait son sous-marin',
+  ],
+  preparation: [
+    'Va chercher les caisses livrées',
+    'Coupe les viandes, les fromages et les légumes',
+    'Cuit les pâtons et range les pains',
+    'Remplit les bacs du comptoir',
+  ],
+  repos: ['Ne fait rien. Son salaire est payé quand même.'],
+};
+// le passage au bout du comptoir, côté caisse : par où l'on va de la cuisine à la salle
+const PASS_X = 4.05, LANE_Z = 0.9;
 const SLOT_X = [-2.2, -0.7, 0.8];
 // où se tient l'employé selon son poste (côté cuisine)
 const SPOT = { caisse: [2.75, -2.05, 0], preparation: [-1.55, -2.6, Math.PI], repos: [3.9, -2.4, -Math.PI / 2] };
@@ -88,13 +115,16 @@ export class Staff {
   // Abandonne la tâche en cours : le client redevient libre, le sous-marin commencé reste sur la planche.
   drop(e) {
     if (e.job?.customer) e.job.customer.worker = null;
+    if (e.job?.crate) e.job.crate.taken = false;
+    if (e.job?.tray) e.job.tray.taken = false;
     e.job = null;
+    e.path = null;
   }
 
   place(e, snap) {
     let x, z, ry;
-    if (e.post === 'sousmarins') {
-      const c = e.job?.customer;
+    const c = e.job?.customer;
+    if (c || e.post === 'sousmarins') {
       x = c && c.slot != null ? SLOT_X[c.slot] : SLOT_X[this.team.filter((t) => t.post === 'sousmarins').indexOf(e) % 3];
       z = -2.02;
       ry = 0;
@@ -148,11 +178,12 @@ export class Staff {
       if (g.inv.get(step.id) <= 0) return true; // rupture : il passe au suivant
       if (Math.random() > e.def.care) return true; // oubli d'un débutant
       g.inv.add(step.id, -1);
-      s.place(g.FOOD[step.id], { x: -s.L + 0.02 + ((2 * s.L - 0.04) * (step.i + 0.5)) / step.n, z: (Math.random() - 0.5) * (s.bowl ? s.L * 1.3 : 0.03) });
+      const k = s.pieces.length, a = k * 2.4, r = 0.095 * Math.sqrt(((k % 16) + 0.5) / 16);
+      s.place(g.FOOD[step.id], s.bowl ? { x: Math.cos(a) * r, z: Math.sin(a) * r } : { x: -s.L + 0.02 + ((2 * s.L - 0.04) * (step.i + 0.5)) / step.n, z: (Math.random() - 0.5) * 0.03 });
     } else if (step.what === 'four') job.sandwich.setToast(0.95 + Math.random() * 0.12);
     else if (step.what === 'sauce') {
       const s = job.sandwich, n = o.sauceMin + 4;
-      for (let i = 0; i < n; i++) s.squirt(step.sauce, { x: -s.L + 0.02 + ((2 * s.L - 0.04) * i) / n, z: (Math.random() - 0.5) * (s.bowl ? s.L : 0.03) });
+      for (let i = 0; i < n; i++) s.squirt(step.sauce, s.bowl ? { x: Math.cos(i * 1.1) * 0.012 * (i + 2), z: Math.sin(i * 1.1) * 0.012 * (i + 2) } : { x: -s.L + 0.02 + ((2 * s.L - 0.04) * i) / n, z: (Math.random() - 0.5) * 0.03 });
     } else if (step.what === 'fermer') { if (job.sandwich.bowl) job.sandwich.wrap(); else if (job.sandwich.open) job.sandwich.toggleLid(); }
     else if (step.what === 'emballer') job.sandwich.wrap();
     else if (step.what === 'servir') {
@@ -191,28 +222,111 @@ export class Staff {
     e.timer = job.steps[job.i]?.t ?? 0;
   }
 
+  // Rendu à destination : plus de trajet en cours, et arrêté à son but.
+  here(e) {
+    const p = e.group.position;
+    return !e.path?.length && Math.hypot(e.goal.x - p.x, e.goal.z - p.z) < 0.05;
+  }
+
+  // La caisse, par ordre de priorité : encaisser, débarrasser les tables, ranger les accompagnements livrés,
+  // emballer un sous-marin fermé, puis donner un coup de main au comptoir.
   workCash(e, dt) {
-    e.timer -= dt;
-    if (e.timer > 0) return;
-    e.timer = 0.5;
-    const g = this.game, svc = g.service;
-    const c = svc.line.filter((x) => x.state === 'paie').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))[0];
-    if (!c) return;
-    // le temps de remettre les accompagnements et de taper la vente
-    c.cashWait = (c.cashWait || 0) + 0.5;
-    if (c.cashWait < 5 / e.def.speed) return;
-    for (const sd of c.order.sides) {
-      if (c.given[sd.key] || g.inv.get(sd.id) <= 0) continue;
-      g.inv.add(sd.id, -1);
-      c.given[sd.key] = 1;
+    const g = this.game, svc = g.service, job = e.job;
+    e.doing = null;
+    if (job?.steps) { this.workSubs(e, dt); return; } // coup de main : il fait un sous-marin
+    if (job?.kind === 'plateau') {
+      if (job.phase === 'aller') {
+        if (!svc.trays.includes(job.tray)) job.t = 0; // le joueur l'a ramassé avant lui
+        if (!this.here(e)) return;
+        if ((job.t -= dt) > 0) return;
+        svc.clearTray(job.tray, true);
+        job.phase = 'retour';
+        const [x, z, ry] = SPOT.caisse;
+        e.path = [...job.way].reverse().slice(0, -1); // même chemin, sans repasser par son point de départ
+        e.goal = { x, z, ry };
+        return;
+      }
+      if (this.here(e)) e.job = null;
+      return;
     }
-    svc.checkout();
+    if (job?.kind === 'caisse') {
+      if (job.crate.dead) { e.job = null; return; }
+      if (job.crate === g.hands.held) { this.drop(e); return; } // le joueur l'a prise
+      if ((job.t -= dt) > 0) return;
+      g.delivery.empty(job.crate);
+      e.job = null;
+      return;
+    }
+    if (job?.kind === 'emballe') {
+      const s = job.s;
+      if (s.ent.dead || s.open || s.wrapped || s.ent === g.hands.held) { e.job = null; return; }
+      if (!this.here(e)) return;
+      if ((job.t -= dt) > 0) return;
+      s.wrap();
+      e.job = null;
+      return;
+    }
+    this.place(e);
+    // 1. un client à encaisser
+    const c = svc.line.filter((x) => x.state === 'paie').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))[0];
+    if (c) {
+      e.doing = 'encaisse un client';
+      if (!this.here(e)) return;
+      // le temps de remettre les accompagnements et de taper la vente
+      c.cashWait = (c.cashWait || 0) + dt;
+      if (c.cashWait < 5 / e.def.speed) return;
+      for (const sd of c.order.sides) {
+        if (c.given[sd.key] || g.inv.get(sd.id) <= 0) continue;
+        g.inv.add(sd.id, -1);
+        c.given[sd.key] = 1;
+      }
+      svc.checkout();
+      return;
+    }
+    // 2. un plateau laissé sur une table
+    const tray = svc.trays.find((t) => !t.taken);
+    if (tray) {
+      tray.taken = true;
+      const s = tray.seat, p = e.group.position;
+      const way = [{ x: p.x, z: p.z }, { x: PASS_X, z: p.z }, { x: PASS_X, z: LANE_Z }, { x: s.mx, z: LANE_Z }];
+      e.job = { kind: 'plateau', tray, phase: 'aller', t: 2 / e.def.speed, way };
+      e.path = way.slice(1);
+      e.goal = { x: s.mx, z: s.mz - 0.62, ry: 0 };
+      return;
+    }
+    // 3. une caisse de biscuits, croustilles, verres ou bols à ranger
+    const crate = g.delivery.alive().find((x) => x.food.isExtra && x !== g.hands.held && !x.taken);
+    if (crate) {
+      crate.taken = true;
+      e.job = { kind: 'caisse', crate, t: 6 / e.def.speed };
+      return;
+    }
+    // 4. un sous-marin fermé depuis 4 secondes, que personne n'emballe
+    for (const s of g.sandwiches) {
+      const idle = !s.bowl && !s.open && !s.wrapped && !s.ent.dead && s.ent !== g.hands.held && !g.oven.holds(s) && !s.owner?.worker;
+      s.shutT = idle ? (s.shutT || 0) + dt : 0;
+    }
+    const shut = g.sandwiches.find((s) => s.shutT > 4 && !this.team.some((o) => o.job?.s === s));
+    if (shut) {
+      e.job = { kind: 'emballe', s: shut, t: 2 / e.def.speed };
+      e.goal = { x: Math.max(-3.2, Math.min(3.3, shut.group.position.x)), z: -2.02, ry: 0 };
+      return;
+    }
+    // 5. coup de main : un client attend depuis 30 secondes et personne ne s'en occupe
+    const late = svc.atCounter().find((x) => x.state === 'commande' && !x.sandwich && !x.worker && svc.clock - (x.orderedAt ?? svc.clock) > 30);
+    if (late) {
+      late.worker = e;
+      e.job = { customer: late, steps: this.plan(e, late), i: 0, sandwich: null };
+      e.timer = e.job.steps[0].t;
+      this.place(e);
+    }
   }
 
   workPrep(e, dt) {
     const g = this.game;
     if (!e.job) {
       const crate = g.delivery.alive().find((x) => x !== g.hands.held && !x.taken);
+      // (les caisses d'accompagnements sont aussi prises par la caisse)
       if (!crate) return;
       crate.taken = true;
       e.job = { crate };
@@ -233,14 +347,16 @@ export class Staff {
       else if (e.post === 'caisse') this.workCash(e, dt);
       else if (e.post === 'preparation') this.workPrep(e, dt);
       // déplacement vers son poste
-      const p = e.group.position, gl = e.goal, dx = gl.x - p.x, dz = gl.z - p.z, d = Math.hypot(dx, dz);
+      const p = e.group.position;
+      if (e.path?.length && Math.hypot(e.path[0].x - p.x, e.path[0].z - p.z) < 0.04) e.path.shift();
+      const gl = e.path?.length ? e.path[0] : e.goal, dx = gl.x - p.x, dz = gl.z - p.z, d = Math.hypot(dx, dz);
       const moving = d > 0.03;
       if (moving) {
         const st = Math.min(d, 1.3 * dt);
         p.x += (dx / d) * st;
         p.z += (dz / d) * st;
         e.group.rotation.y = Math.atan2(dx, dz);
-      } else e.group.rotation.y = gl.ry;
+      } else e.group.rotation.y = gl.ry ?? 0;
       e.fig?.update(dt, moving, 1.3);
       e.fig?.setMood(0.2);
     }
@@ -249,7 +365,13 @@ export class Staff {
   // Ce que fait chacun, pour la tablette et les pastilles.
   status(e) {
     if (e.post === 'repos') return 'en pause';
-    if (e.post === 'caisse') return 'à la caisse';
+    const j = e.job;
+    if (e.post === 'caisse' && !j?.steps) {
+      if (j?.kind === 'plateau') return j.phase === 'aller' ? `débarrasse la table ${this.game.service.tableOf(j.tray.seat)}` : 'rapporte un plateau';
+      if (j?.kind === 'caisse') return `range : ${j.crate.food.name.toLowerCase()}`;
+      if (j?.kind === 'emballe') return 'emballe un sous-marin';
+      return e.doing || 'attend à la caisse';
+    }
     if (e.post === 'preparation') return e.job ? `prépare : ${e.job.crate.food.name.toLowerCase()}` : 'attend une livraison';
     if (!e.job) return 'attend un client';
     const s = e.job.steps[e.job.i];

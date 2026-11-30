@@ -1,8 +1,18 @@
 {
-  "version": 40,
-  "date": "2026-11-29",
-  "notes": "Sur place ou pour emporter : la moitié des clients s’assoient en salle et mangent.",
+  "version": 41,
+  "date": "2026-11-30",
+  "notes": "Grand bol à salade, caissier qui travaille pour vrai, porte-couteaux.",
   "history": [
+    {
+      "v": 41,
+      "items": [
+        "Bol à salade plus grand (26 cm) : les morceaux se posent où tu vises, côte à côte, comme sur un pain.",
+        "Caissier : il encaisse, débarrasse les tables, range biscuits, croustilles, verres et bols, emballe, et fait un sous-marin si un client attend trop.",
+        "Les clients laissent leur plateau sur la table : touche-le pour le ramasser, ou laisse faire le caissier.",
+        "Tablette, onglet Employés : la description des tâches de chaque poste.",
+        "Couteau tombé par terre : il revient tout seul après 3 secondes. Touche le porte-couteau pour le reprendre en main."
+      ]
+    },
     {
       "v": 40,
       "items": [

@@ -167,6 +167,7 @@ async function boot() {
     clickables(held) {
       const list = [game.oven.door, game.prep.group];
       for (const c of game.service.line) list.push(c.hit);
+      for (const t of game.service.trays) list.push(t.mesh);
       for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
       return list;
     },

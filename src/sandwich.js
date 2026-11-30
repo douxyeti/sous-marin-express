@@ -68,12 +68,12 @@ function halfLoafGeo(len, top) {
 }
 
 // ----- bol à salade -----
-export const BOWL_R = 0.085; // rayon du bord
-const BOWL_FLOOR = 0.054; // rayon utile pour poser les garnitures
-const BOWL_H = 0.042;
+export const BOWL_R = 0.13; // rayon du bord : un bol de 26 cm
+const BOWL_FLOOR = 0.112; // rayon du fond plat, où se posent les garnitures
+const BOWL_H = 0.05;
 let bowlGeo = null, domeGeo = null;
 function bowlMesh() {
-  bowlGeo ||= new THREE.LatheGeometry([[0, -0.004], [0.06, -0.004], [BOWL_R + 0.003, BOWL_H], [BOWL_R, BOWL_H], [0.058, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 40);
+  bowlGeo ||= new THREE.LatheGeometry([[0, -0.004], [BOWL_FLOOR + 0.003, -0.004], [BOWL_R + 0.003, BOWL_H], [BOWL_R, BOWL_H], [BOWL_FLOOR, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 40);
   const m = new THREE.Mesh(bowlGeo, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.35, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = true;
   return m;
@@ -148,7 +148,7 @@ export class Sandwich {
       ? R.ColliderDesc.cylinder(BOWL_H / 2 + 0.002, BOWL_R).setTranslation(0, BOWL_H / 2 - 0.002, 0).setDensity(260).setFriction(1).setRestitution(0.02)
       : R.ColliderDesc.roundCuboid(this.L - 0.014, 0.0015, 0.028, 0.012)
         .setTranslation(0, -0.0135, 0).setDensity(320).setFriction(1).setRestitution(0.02);
-    this.ent = physics.addBody(g, [shape], { kind: 'sandwich', sandwich: this, label: '', hh: bowl ? 0.024 : 0.03, rad: bowl ? 0.09 : 0.05 });
+    this.ent = physics.addBody(g, [shape], { kind: 'sandwich', sandwich: this, label: '', hh: bowl ? 0.028 : 0.03, rad: bowl ? BOWL_R + 0.005 : 0.05 });
     this.relabel();
     this.applyLid();
     this.applyToast();
@@ -183,8 +183,8 @@ export class Sandwich {
     if (!this.open || this.wrapped || this.pieces.length >= 160) return false;
     let lx = clamp(local.x, -this.L + 0.012, this.L - 0.012), lz = clamp(local.z, this.bowl ? -BOWL_R : -0.03, this.bowl ? BOWL_R : 0.03);
     if (this.bowl) {
-      // dans le bol : le morceau reste sur le fond rond
-      const d = Math.hypot(lx, lz), m = Math.max(0.01, BOWL_FLOOR - def.r * 0.6);
+      // dans le bol : le morceau se pose où l’on vise, tant qu’il reste sur le fond plat
+      const d = Math.hypot(lx, lz), m = Math.max(0.02, BOWL_FLOOR - def.r * 0.9);
       if (d > m) { lx *= m / d; lz *= m / d; }
     }
     const y = this.heightAt(lx, lz, def.r * 0.75);
@@ -239,7 +239,7 @@ export class Sandwich {
     // salière : grains fins, éparpillés ; bouteille : gouttes épaisses, en filet
     const k = sauce.shaker ? 0.3 + Math.random() * 0.15 : 0.85 + Math.random() * 0.4;
     const jx = sauce.shaker ? (Math.random() - 0.5) * 0.02 : 0, jz = sauce.shaker ? (Math.random() - 0.5) * 0.02 : 0;
-    _o.position.set(lx + jx, this.heightAt(lx, lz) + 0.0018, clamp(lz + jz, -0.033, 0.033));
+    _o.position.set(lx + jx, this.heightAt(lx, lz) + 0.0018, this.bowl ? lz + jz : clamp(lz + jz, -0.033, 0.033));
     _o.scale.set(k, sauce.shaker ? k : 0.5, k);
     _o.rotation.set(0, 0, 0);
     _o.updateMatrix();

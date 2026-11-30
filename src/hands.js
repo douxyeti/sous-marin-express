@@ -64,6 +64,7 @@ export class Hands {
       if (e.button === 2) this.release();
     });
     this.handEl.addEventListener('click', () => this.release());
+    this.physics.onReturn = (e) => game.msg(`${e.label} remis à sa place.`);
     this.reopenEl.addEventListener('click', () => this.reopen());
   }
 
@@ -104,6 +105,7 @@ export class Hands {
         best = { toi: hits[0].distance, sandwich: s, ent: s.ent, lid, piece: s.pieceOf(hits[0].object), world: hits[0].point.clone(), local: s.group.worldToLocal(hits[0].point.clone()) };
       } else if (owner?.door) best = { toi: hits[0].distance, door: owner.door };
       else if (owner?.customer) best = { toi: hits[0].distance, customer: owner.customer };
+      else if (owner?.tray) best = { toi: hits[0].distance, tray: owner.tray };
       else if (owner?.prep) best = { toi: hits[0].distance, onBoard: true, point: hits[0].point };
     }
     return best;
@@ -223,6 +225,11 @@ export class Hands {
     }
     if (!t) return null;
     if (t.tag?.type === 'poubelle') return null;
+    if (t.tray) return { text: 'Ramasser le plateau', run: () => g.service.clearTray(t.tray) };
+    if (t.tag?.type === 'portecouteau') {
+      const k = t.tag.ent;
+      return { text: `Prendre : ${k.label}`, run: () => { this.physics.reset(k); this.grab(k, 0.6); } };
+    }
     if ((t.tag?.type === 'planche' || t.onBoard) && g.prep.busy) return { text: 'Prends le couteau de chef pour couper', run: () => g.msg('Prends le couteau de chef, puis touche la planche.') };
     if (t.tag?.type === 'extra' && t.tag.side.id === 'x_bols') {
       const n = g.inv.get('x_bols');

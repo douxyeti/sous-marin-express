@@ -1,6 +1,6 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
 import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
-import { CANDIDATES, POSTS } from './staff.js';
+import { CANDIDATES, POSTS, TASKS } from './staff.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
 const CASE_PRICE = { viande: 6, fromage: 4, legume: 2.5, pain: 3 };
@@ -174,7 +174,12 @@ export class Tablet {
     for (const c of CANDIDATES.filter((c) => !staff.has(c.id)))
       html += `<tr><td><b>${c.name}</b></td><td>${c.about}</td><td>${dots(c.speed)}</td><td>${prix(c.wage)} / jour</td><td><button type="button" class="act go" data-hire="${c.id}">Embaucher</button></td></tr>`;
     if (staff.team.length === CANDIDATES.length) html += '<tr><td colspan="5">Tous les candidats travaillent déjà pour toi.</td></tr>';
-    html += '</table><p class="aide"><b>Sous-marins</b> : prend un client du comptoir et fait son sous-marin. <b>Caisse</b> : remet biscuits, croustilles et verres, puis encaisse. <b>Préparation</b> : range la livraison (coupe, cuit, remplit les bacs).</p>';
+    html += '</table><h3>Description des tâches <small>par poste, par ordre de priorité</small></h3><div class="taches">';
+    for (const [id, name] of POSTS) {
+      const who = staff.team.filter((e) => e.post === id).map((e) => e.def.name).join(', ');
+      html += `<div><b>${name}</b><small>${who || 'personne à ce poste'}</small><ol>${TASKS[id].map((t) => `<li>${t}</li>`).join('')}</ol></div>`;
+    }
+    html += '</div>';
     this.accEl.innerHTML = html;
   }
 

@@ -592,3 +592,11 @@ h1 span { color: var(--tomato); font-style: italic; }
 body.small-screen #bulle { font-size: 16px; }
 /* le texte du viseur est remplace par la bulle */
 #label { display: none !important; }
+
+/* tablette : description des tâches de chaque poste */
+#tablet .taches { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 6px 0 14px; }
+#tablet .taches > div { background: rgba(255, 255, 255, .06); border-radius: 10px; padding: 10px 12px; }
+#tablet .taches b { display: block; font-size: 1.05em; }
+#tablet .taches small { opacity: .7; }
+#tablet .taches ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.35; }
+#tablet .taches li { margin: 3px 0; }

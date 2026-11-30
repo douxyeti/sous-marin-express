@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COUNTER_TOP } from './world.js';
 import { CASE_SIZE } from './tablet.js';
+import { knifeRest } from './props.js';
 
 const CUTS = 5; // coups de couteau pour trancher une caisse entière
 const BOARD = new THREE.Vector3(-1.55, COUNTER_TOP + 0.03, -3.27);
@@ -43,6 +44,7 @@ export class Prep {
     scene.add(knife);
     this.knife = physics.addBody(knife, [R.ColliderDesc.cuboid(0.16, 0.021, 0.01).setDensity(900).setFriction(0.7).setRestitution(0.05)],
       { label: 'Couteau de chef', kind: 'couteau', hh: 0.012, rad: 0.02 });
+    knifeRest(scene, physics, this.knife);
   }
 
   get busy() {

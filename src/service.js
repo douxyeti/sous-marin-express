@@ -150,6 +150,7 @@ export class Service {
     this.line = []; // clients présents, le premier est servi
     this.leaving = [];
     this.eating = []; // clients assis en salle, ou en route vers leur table
+    this.trays = []; // plateaux laissés sur les tables : { seat, mesh, taken }
     this.running = false;
     this.names = Object.fromEntries(Object.values(game.CATALOG).map((f) => [f.id, f.name]));
     const save = this.load();
@@ -524,7 +525,7 @@ export class Service {
       c.fig.setMood(this.mood(c));
       if ((c.eat += dt) < EAT_SECONDS) return true;
       c.fig.sit(false);
-      c.meal?.removeFromParent();
+      this.leaveTray(c);
       c.group.position.set(s.x, 0, s.z);
       this.leaving.push(c);
       return false;
@@ -651,28 +652,62 @@ export class Service {
 
   // Après la caisse : « sur place » va s'asseoir à une chaise libre ; « pour emporter » (ou salle pleine) sort.
   seatOrLeave(c) {
-    const seat = c.order.here && c.fig?.sit ? SEATS.find((s) => !this.eating.some((e) => e.seat === s)) : null;
+    const seat = c.order.here && c.fig?.sit ? SEATS.find((s) => !this.eating.some((e) => e.seat === s) && !this.trays.some((t) => t.seat === s)) : null;
     if (!seat) { this.leaving.push(c); return; }
     Object.assign(c, { seat, eat: 0, seated: false });
     this.eating.push(c);
+  }
+  // Le client a fini : il laisse son plateau (papier froissé, bol vide). La place reste prise tant qu'il est là.
+  leaveTray(c) {
+    const m = c.meal;
+    if (!m) return;
+    c.meal = null;
+    for (const f of m.userData.food) f.removeFromParent();
+    m.userData.rest.visible = true;
+    const tray = { seat: c.seat, mesh: m, taken: false };
+    m.userData.owner = { tray };
+    this.trays.push(tray);
+  }
+  tableOf(seat) {
+    return Math.floor(SEATS.indexOf(seat) / 2) + 1;
+  }
+  clearTray(tray, quiet) {
+    const i = this.trays.indexOf(tray);
+    if (i < 0) return false;
+    this.trays.splice(i, 1);
+    tray.mesh.removeFromParent();
+    this.game.sound?.play('depose');
+    if (!quiet) this.game.msg(`Plateau ramassé : la table ${this.tableOf(tray.seat)} a une place libre.`);
+    return true;
+  }
+  clearTrays() {
+    for (const t of this.trays) t.mesh.removeFromParent();
+    this.trays = [];
   }
   // Le plateau posé devant le client assis : son sous-marin emballé, ou son bol de salade.
   mealMesh(c) {
     const s = c.seat, g = new THREE.Group();
     g.position.set(s.mx, 0.772, s.mz);
     g.rotation.y = s.ry + Math.PI / 2 + (Math.random() - 0.5) * 0.3;
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.6 }));
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.28), new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.6 }));
     tray.position.y = 0.006;
     const food = c.order.salad
-      ? new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.042, 28), new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.35 }))
+      ? new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.112, 0.05, 32), new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.35 }))
       : new THREE.Mesh(new THREE.CapsuleGeometry(0.04, c.order.size === 12 ? 0.2 : 0.08, 6, 14).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.game.T.paper, roughness: 0.9 }));
-    food.position.y = c.order.salad ? 0.033 : 0.052;
+    food.position.y = c.order.salad ? 0.037 : 0.052;
+    g.userData.food = c.order.salad ? [] : [food];
     if (c.order.salad) {
-      const top = new THREE.Mesh(new THREE.CircleGeometry(0.078, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9ccc5a, roughness: 0.7 }));
-      top.position.y = 0.05;
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.122, 28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9ccc5a, roughness: 0.7 }));
+      top.position.y = 0.058;
       g.add(top);
+      g.userData.food.push(top);
     }
-    for (const m of [tray, food]) { m.castShadow = m.receiveShadow = true; g.add(m); }
+    // ce qui restera après le repas : le papier froissé
+    const rest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.034, 0), new THREE.MeshStandardMaterial({ map: this.game.T.paper, roughness: 0.95, flatShading: true }));
+    rest.position.set(c.order.salad ? 0.13 : 0.03, 0.04, c.order.salad ? 0.1 : 0.02);
+    rest.visible = false;
+    g.userData.rest = rest;
+    for (const m of [tray, food, rest]) { m.castShadow = m.receiveShadow = true; g.add(m); }
     this.game.scene.add(g);
     return g;
   }
@@ -680,6 +715,7 @@ export class Service {
   endDay() {
     this.running = false;
     this.setOpen(false);
+    this.clearTrays(); // ménage du soir
     const salaires = this.game.staff?.payDay() || 0; // les salaires sortent de la caisse, ligne par ligne au journal
     const served = this.results.filter((r) => !r.left);
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;

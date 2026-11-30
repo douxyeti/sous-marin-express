@@ -205,12 +205,13 @@ export class Extras {
     });
 
     // bols à salade : une pile de bols noirs et une pile de couvercles transparents, au bout droit du comptoir
-    const bowlGeoS = new THREE.CylinderGeometry(0.085, 0.06, 0.042, 28, 1, true);
+    const bowlGeoS = new THREE.CylinderGeometry(0.13, 0.112, 0.05, 32, 1, true);
     const bowlMatS = std({ color: 0x1b1c1f, roughness: 0.35, side: THREE.DoubleSide });
     this.defs.bols = station(BOWLS, -2.5, -0.74, (g) => {
-      for (let i = 0; i < 6; i++) mesh(bowlGeoS, bowlMatS, -0.045, 0.024 + i * 0.012, 0, g);
+      for (let i = 0; i < 6; i++) mesh(bowlGeoS, bowlMatS, 0, 0.028 + i * 0.012, 0, g);
       const lidMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
-      for (let i = 0; i < 5; i++) mesh(new THREE.CylinderGeometry(0.05, 0.087, 0.02, 28, 1, true), lidMat, 0.075, 0.014 + i * 0.008, 0.02, g).scale.setScalar(0.62);
+      // les couvercles, empilés sur les bols
+      for (let i = 0; i < 4; i++) mesh(new THREE.CylinderGeometry(0.075, 0.132, 0.03, 32, 1, true), lidMat, 0, 0.13 + i * 0.008, 0, g);
       return { geo: bowlGeoS, mat: bowlMatS };
     });
 
