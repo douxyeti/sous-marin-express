@@ -282,6 +282,13 @@ export class Service {
     const [name, factor] = WEEK[(day - 1) % 7];
     return { name, factor };
   }
+  // Secondes avant le prochain client : au hasard, comme dans un vrai resto. Souvent un creux, parfois
+  // deux personnes qui entrent ensemble, de temps en temps une longue accalmie. Jour occupé : plus serré.
+  nextArrival() {
+    const f = this.weekday(this.day).factor;
+    if (Math.random() < 0.12) return 3 + Math.random() * 3; // deux clients arrivés ensemble
+    return Math.min(90, 10 - Math.log(1 - Math.random()) * 26) / f;
+  }
   forecast(day) {
     return Math.round(BASE_CLIENTS * this.weekday(day).factor);
   }
@@ -467,7 +474,7 @@ export class Service {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) {
         this.spawn();
-        this.spawnIn = (14 + Math.random() * 10) / this.weekday(this.day).factor; // jour occupé : ils arrivent plus vite
+        this.spawnIn = this.nextArrival();
       }
     }
     // places libres au comptoir : attribuées dans l'ordre d'arrivée, 3 clients servis en même temps
