@@ -126,9 +126,17 @@ async function boot() {
     aoPass = ao;
   }
 
+  // La taille qui compte est celle de l'image réellement affichée (le canevas remplit l'écran), pas celle annoncée
+  // par l'appareil : après un rechargement, un iPhone annonce parfois une mauvaise taille sans jamais la corriger.
+  const shown = { w: 0, h: 0 };
+  const measure = () => {
+    const r = renderer.domElement.getBoundingClientRect();
+    return { w: Math.round(r.width) || window.innerWidth, h: Math.round(r.height) || window.innerHeight };
+  };
   const resize = () => {
-    const w = window.innerWidth, h = window.innerHeight;
+    const { w, h } = measure();
     if (!w || !h) return; // fenêtre masquée : on garde la dernière taille valide
+    shown.w = w; shown.h = h;
     renderer.setSize(w, h, false);
     composer?.setSize(w, h);
     camera.aspect = w / h;
@@ -142,6 +150,12 @@ async function boot() {
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
+  addEventListener('orientationchange', () => { for (const ms of [0, 250, 700]) setTimeout(resize, ms); });
+  addEventListener('pageshow', resize);
+  window.visualViewport?.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(renderer.domElement);
+  // filet de sécurité : deux fois par seconde, on compare avec la taille réelle et on recale l'image au besoin
+  setInterval(() => { const m = measure(); if (m.w && m.h && (m.w !== shown.w || m.h !== shown.h)) resize(); }, 500);
   resize();
 
   const physics = await Physics.create();
