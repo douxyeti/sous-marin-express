@@ -1,8 +1,15 @@
 {
-  "version": 41,
+  "version": 42,
   "date": "2026-11-30",
-  "notes": "Grand bol à salade, caissier qui travaille pour vrai, porte-couteaux.",
+  "notes": "La pancarte OUVERT / FERMÉ se lit maintenant de la rue.",
   "history": [
+    {
+      "v": 42,
+      "items": [
+        "La pancarte de la porte affiche OUVERT ou FERMÉ pour les gens dehors.",
+        "Vu de la salle, son dos rappelle l’état : « Côté rue : OUVERT »."
+      ]
+    },
     {
       "v": 41,
       "items": [

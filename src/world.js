@@ -168,13 +168,39 @@ export function buildWorld({ scene, physics, T, quality }) {
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
     };
-    const tex = { true: draw(true), false: draw(false) };
-    const mat = new THREE.MeshStandardMaterial({ map: tex.false, roughness: 0.6, side: THREE.DoubleSide });
+    // le dos de la pancarte, vu de la salle : un rappel de ce que la rue lit
+    const drawBack = (open) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 320;
+      const g = c.getContext('2d');
+      g.fillStyle = '#e9dfc8';
+      g.fillRect(0, 0, 512, 320);
+      g.strokeStyle = '#b9ab8c';
+      g.lineWidth = 10;
+      g.strokeRect(16, 16, 480, 288);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#5a5140';
+      g.font = '700 44px "Segoe UI", Arial, sans-serif';
+      g.fillText('Côté rue :', 256, 104);
+      g.fillStyle = open ? '#2f7a3f' : '#b3321f';
+      g.font = '900 84px "Arial Black", Impact, sans-serif';
+      g.fillText(open ? 'OUVERT' : 'FERMÉ', 256, 200, 420);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const tex = { true: draw(true), false: draw(false) }, back = { true: drawBack(true), false: drawBack(false) };
+    // la face imprimée regarde la rue (+Z) : c'est aux passants qu'elle dit si c'est ouvert
+    const mat = new THREE.MeshStandardMaterial({ map: tex.false, roughness: 0.6 });
+    const matBack = new THREE.MeshStandardMaterial({ map: back.false, roughness: 0.8 });
     const signPos = new THREE.Vector3(2.97, 1.52, RZ1 - 0.03);
-    add(new THREE.PlaneGeometry(0.4, 0.25), mat, signPos.x, signPos.y, signPos.z, { ry: Math.PI, cast: false });
+    add(new THREE.PlaneGeometry(0.4, 0.25), mat, signPos.x, signPos.y, signPos.z, { cast: false });
+    add(new THREE.PlaneGeometry(0.4, 0.25), matBack, signPos.x, signPos.y, signPos.z - 0.001, { ry: Math.PI, cast: false });
     for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.002, 0.002, 0.2, 5), M.black, signPos.x + sx * 0.09, signPos.y + 0.2, signPos.z, { rz: sx * 0.42, cast: false });
     physics.tag(physics.staticBox(signPos.x, signPos.y, signPos.z - 0.03, 0.22, 0.15, 0.02), { type: 'pancarte' });
-    out.sign = { pos: signPos, set(open) { mat.map = tex[!!open]; mat.needsUpdate = true; } };
+    out.sign = { pos: signPos, set(open) { mat.map = tex[!!open]; matBack.map = back[!!open]; mat.needsUpdate = matBack.needsUpdate = true; } };
   }
 
   // l'extérieur, très lumineux
