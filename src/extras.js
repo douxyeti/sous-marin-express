@@ -1,6 +1,6 @@
 // Assaisonnements (sel, poivre, origan, parmesan) et accompagnements (biscuits, croustilles, verres).
 import * as THREE from 'three';
-import { CONDIMENTS, SIDES } from './data.js';
+import { CONDIMENTS, SIDES, BOWLS } from './data.js';
 import { COUNTER_TOP } from './world.js';
 import { rng } from './textures.js';
 
@@ -202,6 +202,16 @@ export class Extras {
         b.rotation.set(0.2 + (r() - 0.5) * 0.08, Math.PI + (r() - 0.5) * 0.12, (r() - 0.5) * 0.06);
       }
       return { geo: bagGeo, mat: bagMats[0] };
+    });
+
+    // bols à salade : une pile de bols noirs et une pile de couvercles transparents, à côté du papier d'emballage
+    const bowlGeoS = new THREE.CylinderGeometry(0.085, 0.06, 0.042, 28, 1, true);
+    const bowlMatS = std({ color: 0x1b1c1f, roughness: 0.35, side: THREE.DoubleSide });
+    this.defs.bols = station(BOWLS, 2.05, -0.72, (g) => {
+      for (let i = 0; i < 6; i++) mesh(bowlGeoS, bowlMatS, -0.045, 0.024 + i * 0.012, 0, g);
+      const lidMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+      for (let i = 0; i < 5; i++) mesh(new THREE.CylinderGeometry(0.05, 0.087, 0.02, 28, 1, true), lidMat, 0.075, 0.014 + i * 0.008, 0.02, g).scale.setScalar(0.62);
+      return { geo: bowlGeoS, mat: bowlMatS };
     });
 
     // verres : pile de gobelets pour la fontaine à boissons

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { showBinLevel } from './food.js';
 import { refreshMenuPrices } from './textures.js';
-import { CONDIMENTS, SIDES } from './data.js';
+import { CONDIMENTS, SIDES, BOL, SALAD_EXTRA, SALAD_LETTUCE, SALAD_CHANCE } from './data.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
 
 const SAVE_KEY = 'sous-marin-express.v1';
@@ -75,19 +75,27 @@ function makeOrder(day, svc, forced) {
   // une fois sur trois, un assaisonnement en plus (sel, poivre, origan ou parmesan)
   if (Math.random() < 0.35) sauces.push(pickOne(CONDIMENTS));
   // une fois sur deux, un à trois accompagnements
+  const salad = Math.random() < SALAD_CHANCE;
   const sides = Math.random() < 0.5 ? [...SIDES].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 3)) : [];
   const needs = {};
   for (const [id, n] of Object.entries(RECIPES[item.id])) needs[id] = n * k;
   if (cheeseName) needs[CHEESE_ID[cheeseName]] = CHEESE_PORTION * k;
   for (const id of vegIds.slice(0, nVeg)) needs[id] = VEG_PORTION[id] * k;
-  return { item, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
+  if (salad) {
+    // salade : un bol, portions du 6 pouces, pas de four, et de la laitue quoi qu'il arrive
+    const n6 = {};
+    for (const [id, n] of Object.entries(needs)) n6[id] = Math.max(1, Math.round(n / k));
+    n6.laitue = SALAD_LETTUCE;
+    return { item, salad: true, label: `Salade ${item.name.toLowerCase()}`, size: 6, bread: BOL, toasted: false, needs: n6, sides, sauces, sauceMin: SAUCE_MIN, price: svc.priceOf(item, 6) + SALAD_EXTRA };
+  }
+  return { item, label: item.name, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
 }
 
 // Note sur 100 et liste de ce qui cloche.
 export function evaluate(order, sum, names) {
   const notes = [];
   let score = 0;
-  if (sum.pain === order.bread.id) score += 10; else notes.push('Mauvais pain');
+  if (sum.pain === order.bread.id) score += 10; else notes.push(order.salad ? 'Le client voulait une salade' : sum.pain === 'bol' ? 'Le client voulait un sous-marin' : 'Mauvais pain');
   if (sum.taille === order.size) score += 10; else notes.push('Mauvaise taille');
   // garnitures demandées : 50 points
   const ids = Object.keys(order.needs);
@@ -349,10 +357,15 @@ export class Service {
     this.game.sound?.play('clochette');
   }
 
+  // Le client libre qui attend ce type de commande (salade ou sous-marin) : le billet choisi d'abord.
+  freeFor(salad) {
+    const free = (c) => c && c.slot != null && c.state === 'commande' && !c.sandwich && !c.worker && !!c.order.salad === salad;
+    return free(this.selected) ? this.selected : this.atCounter().find(free) || null;
+  }
+
   // Un pain vient d'être ouvert : il devient le sous-marin du billet choisi (ou du premier client sans sous-marin).
   assign(s) {
-    const free = (c) => c && c.slot != null && c.state === 'commande' && !c.sandwich && !c.worker; // pas un client déjà pris par un employé
-    const c = free(this.selected) ? this.selected : this.atCounter().find(free);
+    const c = this.freeFor(!!s.bowl);
     if (!c) return null;
     c.sandwich = s;
     s.owner = c;
@@ -441,7 +454,7 @@ export class Service {
         if (!this.acceptsPrice(c)) continue; // trop cher : il est reparti
         c.state = 'commande';
         c.orderedAt = this.clock;
-        this.game.msg(`Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
+        this.game.msg(c.order.salad ? `Client ${c.slot + 1} : « Une ${c.order.label.toLowerCase()}. »` : `Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
       }
       if (c.state === 'commande' || (waiting && arrived)) c.patience -= dt * (waiting ? 0.15 : 1);
       c.fig?.setMood(this.mood(c));
@@ -465,7 +478,8 @@ export class Service {
     const have = c.sandwich?.summary().morceaux || {};
     const out = Object.keys(c.order.needs).filter((id) => this.game.inv.get(id) <= 0 && (have[id] || 0) < c.order.needs[id]);
     const pain = 'pain_' + c.order.bread.id;
-    if (!c.sandwich && this.game.inv.get(pain) <= 0 && !this.game.props.loaves.some((l) => !l.dead && l.bread === c.order.bread)) out.push(pain);
+    if (c.order.salad) { if (!c.sandwich && this.game.inv.get('x_bols') <= 0) out.push('x_bols'); }
+    else if (!c.sandwich && this.game.inv.get(pain) <= 0 && !this.game.props.loaves.some((l) => !l.dead && l.bread === c.order.bread)) out.push(pain);
     return out;
   }
 
@@ -549,7 +563,7 @@ export class Service {
       r.tip = +(r.tip * Math.max(0, 1 - 0.3 * missing.length)).toFixed(2);
       r.notes.push(`Oublié : ${missing.map((sd) => sd.name.toLowerCase()).join(', ')}`);
     }
-    this.book('vente', `${c.order.item.name} ${c.order.size} po`, c.order.price);
+    this.book('vente', c.order.salad ? c.order.label : `${c.order.item.name} ${c.order.size} po`, c.order.price);
     for (const sd of c.order.sides) if (c.given[sd.key]) this.book('vente', sd.name, sd.price);
     if (r.tip) this.book('pourboire', `Pourboire (${c.order.item.name})`, r.tip);
     this.dayCash += this.billOf(c) - c.order.price;
@@ -612,7 +626,7 @@ export class Service {
     let html = others.length > 1
       ? '<div class="chips">' + others.map((x) => `<button type="button" data-slot="${x.slot}" class="${x === c ? 'on' : ''}" style="--c:${SLOT_COLORS[x.slot]}">${x.slot + 1}${mark(x)}</button>`).join('') + '</div>'
       : '';
-    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.item.name} <span>${o.size} po</span></h2>`;
+    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad ? o.label : o.item.name} <span>${o.salad ? 'bol' : o.size + ' po'}</span></h2>`;
     if (c.state === 'paie') {
       const r = c.result;
       html += `<p class="score">${r.score} % ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</p><ul>`;
@@ -624,16 +638,18 @@ export class Service {
     } else {
       html += '<ul>';
       const out = this.shortages(c);
-      html += row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}${out.includes('pain_' + o.bread.id) ? ' — RUPTURE' : ''}`);
+      html += o.salad
+        ? row(sum && sum.pain === 'bol', `Bol à salade${out.includes('x_bols') ? ' — RUPTURE' : ''}`)
+        : row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}${out.includes('pain_' + o.bread.id) ? ' — RUPTURE' : ''}`);
       for (const [id, need] of Object.entries(o.needs)) {
         const have = sum?.morceaux[id] || 0;
         html += row(have >= need && have <= need * 1.6, `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
       }
       const t = sum?.grillage || 0;
-      html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
+      if (!o.salad) html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
       for (const sc of o.sauces) html += row((sum?.sauces[sc.id] || 0) >= o.sauceMin, sc.shaker ? sc.name : `Sauce ${sc.name.toLowerCase()}`);
       if (!o.sauces.length) html += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
-      html += row(!!s?.wrapped, 'Emballé, remis au client');
+      html += row(!!s?.wrapped, o.salad ? 'Couvercle mis, remis au client' : 'Emballé, remis au client');
       for (const sd of o.sides) html += row((c.given[sd.key] || 0) >= 1, `${sd.name} (à la caisse)`);
       // prochaine étape, pour guider
       const done = (id) => (sum?.morceaux[id] || 0) >= o.needs[id];
@@ -641,6 +657,7 @@ export class Service {
       const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
       let tip;
       if (c.worker) tip = `${c.worker.def.name} s’en occupe`;
+      else if (!s && o.salad) tip = 'Touche la pile de bols à salade, à côté du papier';
       else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
       else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
@@ -648,7 +665,7 @@ export class Service {
       else if (o.toasted && t < 0.75) tip = 'Passe-le au four (12 secondes)';
       else if (!veg.every(done)) tip = 'Ajoute les légumes';
       else if (o.sauces.some((sc) => (sum.sauces[sc.id] || 0) < o.sauceMin)) tip = o.sauces.some((sc) => sc.shaker && (sum.sauces[sc.id] || 0) < o.sauceMin) ? 'Presse la sauce, secoue l’assaisonnement' : 'Presse la sauce en filet';
-      else tip = 'Ferme le dessus du pain';
+      else tip = o.salad ? 'Prends le bol, puis touche la pile de bols pour mettre le couvercle' : 'Ferme le dessus du pain';
       html += `</ul><p class="rest">${rest.length ? rest.join(' · ') : 'Tout y est'}</p><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
     html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;

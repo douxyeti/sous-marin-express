@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { Sandwich } from './sandwich.js';
 import { COUNTER_TOP } from './world.js';
 import { LOAF_LEN } from './props.js';
-import { BREADS } from './data.js';
+import { BREADS, BOL } from './data.js';
+import { BOWL_R } from './sandwich.js';
 
 export const CANDIDATES = [
   { id: 'lea', name: 'Léa', sexe: 'f', speed: 1.3, wage: 55, care: 0.98, about: 'Rapide et précise' },
@@ -119,7 +120,18 @@ export class Staff {
 
   doStep(e, step) {
     const g = this.game, job = e.job, c = job.customer, o = c.order;
-    if (step.what === 'pain') {
+    if (step.what === 'pain' && o.salad) {
+      // salade : un bol de la pile
+      if (g.inv.get('x_bols') <= 0) return false; // plus de bols : il attend
+      g.inv.add('x_bols', -1);
+      const s = new Sandwich(g, { bread: BOL, len: BOWL_R * 2, pos: new THREE.Vector3(SLOT_X[c.slot], COUNTER_TOP + 0.02, -1.5), bowl: true });
+      s.ent.home.q.identity();
+      g.sandwiches.push(s);
+      s.owner = c;
+      c.sandwich = s;
+      job.sandwich = s;
+      g.sound.play('depose');
+    } else if (step.what === 'pain') {
       // le bon pain s'il en reste, sinon n'importe lequel (le client le remarquera)
       const pick = [o.bread, ...BREADS].find((b) => g.inv.get('pain_' + b.id) > 0);
       if (!pick) return false; // plus aucun pain : il attend
@@ -136,12 +148,12 @@ export class Staff {
       if (g.inv.get(step.id) <= 0) return true; // rupture : il passe au suivant
       if (Math.random() > e.def.care) return true; // oubli d'un débutant
       g.inv.add(step.id, -1);
-      s.place(g.FOOD[step.id], { x: -s.L + 0.02 + ((2 * s.L - 0.04) * (step.i + 0.5)) / step.n, z: (Math.random() - 0.5) * 0.03 });
+      s.place(g.FOOD[step.id], { x: -s.L + 0.02 + ((2 * s.L - 0.04) * (step.i + 0.5)) / step.n, z: (Math.random() - 0.5) * (s.bowl ? s.L * 1.3 : 0.03) });
     } else if (step.what === 'four') job.sandwich.setToast(0.95 + Math.random() * 0.12);
     else if (step.what === 'sauce') {
       const s = job.sandwich, n = o.sauceMin + 4;
-      for (let i = 0; i < n; i++) s.squirt(step.sauce, { x: -s.L + 0.02 + ((2 * s.L - 0.04) * i) / n, z: (Math.random() - 0.5) * 0.03 });
-    } else if (step.what === 'fermer') { if (job.sandwich.open) job.sandwich.toggleLid(); }
+      for (let i = 0; i < n; i++) s.squirt(step.sauce, { x: -s.L + 0.02 + ((2 * s.L - 0.04) * i) / n, z: (Math.random() - 0.5) * (s.bowl ? s.L : 0.03) });
+    } else if (step.what === 'fermer') { if (job.sandwich.bowl) job.sandwich.wrap(); else if (job.sandwich.open) job.sandwich.toggleLid(); }
     else if (step.what === 'emballer') job.sandwich.wrap();
     else if (step.what === 'servir') {
       // il attend que le client soit rendu à la caisse
@@ -241,7 +253,7 @@ export class Staff {
     if (e.post === 'preparation') return e.job ? `prépare : ${e.job.crate.food.name.toLowerCase()}` : 'attend une livraison';
     if (!e.job) return 'attend un client';
     const s = e.job.steps[e.job.i];
-    const txt = { pain: 'prend le pain', piece: 'garnit', four: 'grille au four', sauce: 'met la sauce', fermer: 'ferme', emballer: 'emballe', servir: 'sert le client' }[s?.what] || 'travaille';
+    const txt = { pain: e.job.customer.order.salad ? 'prend un bol' : 'prend le pain', piece: 'garnit', four: 'grille au four', sauce: 'met la sauce', fermer: 'ferme', emballer: 'emballe', servir: 'sert le client' }[s?.what] || 'travaille';
     return `client ${e.job.customer.slot + 1} : ${txt}`;
   }
   tags() {

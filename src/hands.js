@@ -149,9 +149,12 @@ export class Hands {
         const s = h.sandwich, svc = g.service;
         if (t?.customer) {
           if (!svc.canServe(t.customer)) return { text: 'Ce client attend son tour', run: () => g.msg('Ce client attend son tour.') };
-          if (!s.wrapped) return { text: 'Servir', run: () => g.msg('Emballe le sous-marin avant de le servir.') };
+          if (!s.wrapped) return { text: 'Servir', run: () => g.msg(s.bowl ? 'Mets le couvercle avant de servir : touche la pile de bols.' : 'Emballe le sous-marin avant de le servir.') };
           return { text: 'Servir le client', run: () => { this.letGo(); svc.serve(t.customer, s); } };
         }
+        if (s.bowl && t?.tag?.type === 'extra' && t.tag.side.id === 'x_bols') return s.wrapped ? null : { text: 'Mettre le couvercle', run: () => s.wrap() };
+        if (s.bowl && (t?.tag?.type === 'four' || t?.door)) return { text: 'Pas au four', run: () => g.msg('Une salade ne va pas au four.') };
+        if (s.bowl && t?.tag?.type === 'papier') return { text: 'Pas de papier', run: () => g.msg('Une salade se ferme avec un couvercle : touche la pile de bols.') };
         if (t?.tag?.type === 'four' || t?.door) {
           if (s.wrapped) return { text: 'Déjà emballé', run: () => g.msg('Un sous-marin emballé ne va pas au four.') };
           if (!oven.open) return { text: 'Ouvrir le four', run: () => oven.toggle() };
@@ -206,7 +209,7 @@ export class Hands {
         return { text: `Couper : ${g.prep.item.def.name} (${g.prep.item.left} coup${g.prep.item.left > 1 ? 's' : ''})`, run: () => g.prep.cut() };
       if (t?.tag?.type === 'poubelle') {
         if (h.kind === 'caisse' || h.kind === 'prepare' || h.kind === 'plaque') return { text: h.kind === 'caisse' ? 'Jeter la caisse' : h.kind === 'plaque' ? 'Jeter la plaque' : 'Jeter le bac préparé', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); g.service.save(); } };
-        if (h.kind === 'sandwich') return { text: 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
+        if (h.kind === 'sandwich') return { text: h.sandwich.bowl ? 'Jeter la salade' : 'Jeter le sous-marin', run: () => { this.letGo(); g.removeSandwich(h.sandwich); g.sound.play('depose'); } };
         if (h.kind === 'pain') return { text: 'Jeter le pain', run: () => { this.letGo(); this.physics.remove(h); g.sound.play('depose'); } };
         return { text: 'Pas à la poubelle', run: () => g.msg('Cet objet ne va pas à la poubelle.') };
       }
@@ -221,6 +224,11 @@ export class Hands {
     if (!t) return null;
     if (t.tag?.type === 'poubelle') return null;
     if ((t.tag?.type === 'planche' || t.onBoard) && g.prep.busy) return { text: 'Prends le couteau de chef pour couper', run: () => g.msg('Prends le couteau de chef, puis touche la planche.') };
+    if (t.tag?.type === 'extra' && t.tag.side.id === 'x_bols') {
+      const n = g.inv.get('x_bols');
+      if (n <= 0) return { text: 'Plus de bols à salade', run: () => g.msg('Rupture : plus de bols à salade. Commande-en sur la tablette.') };
+      return { text: `Prendre un bol à salade (reste ${n})`, run: () => { g.inv.add('x_bols', -1); g.makeBowl(); g.msg('Bol posé sur la planche. Mets la laitue, puis le reste.'); } };
+    }
     if (t.tag?.type === 'extra') {
       const def = g.extras.defOf(t.tag.side.id), n = g.inv.get(def.id);
       if (n <= 0) return { text: `Plus de ${def.plural.toLowerCase()}`, run: () => g.msg(`Rupture : plus de ${def.plural.toLowerCase()}. Commande-en sur la tablette.`) };
@@ -494,7 +502,7 @@ export class Hands {
     // un pain fermé par erreur peut être rouvert tant qu'il n'est pas emballé
     const sw = this.held?.sandwich;
     this.reopenEl.classList.toggle('on', !!sw && !sw.open);
-    if (sw) this.reopenEl.textContent = sw.wrapped ? 'Déballer' : 'Rouvrir le pain';
+    if (sw) this.reopenEl.textContent = sw.bowl ? 'Enlever le couvercle' : sw.wrapped ? 'Déballer' : 'Rouvrir le pain';
     this.handEl.classList.toggle('on', !!inHand);
     const text = this.act?.text || '';
     this.labelEl.textContent = text;

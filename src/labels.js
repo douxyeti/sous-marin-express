@@ -21,7 +21,7 @@ export class BinLabels {
       this.root.appendChild(el);
       // point d'ancrage : le bord avant du bac, côté employé
       const world = new THREE.Vector3(b.x, b.topY + 0.012, b.lz - b.d / 2 - 0.004).applyMatrix4(game.world.binGroup.matrixWorld);
-      return { el, world, shown: false, bin: b, name: el.textContent, last: -1 };
+      return { el, world, shown: false, bin: b, name: el.textContent, last: -1, product: true };
     });
     const tag = (text, cls, extra) => {
       const el = document.createElement('span');
@@ -33,7 +33,7 @@ export class BinLabels {
     };
     // bouteilles de sauce : l'étiquette suit la bouteille, où qu'elle soit posée
     game.props.bottles.forEach((ent, i) => {
-      const it = tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17 });
+      const it = tag(SAUCE[ent.sauce.id] || ent.sauce.name, 'sauce', { ent, lift: (i % 2) * 17, product: true });
       if (ent.sauce.shaker) Object.assign(it, { above: false, lift: 0 }); // salières : le nom dessous, pour ne pas croiser ceux des sauces
     }); // une sur deux plus haut : les noms ne se chevauchent pas
     tag('Poubelle', 'sauce').world.copy(game.world.trash);
@@ -46,12 +46,12 @@ export class BinLabels {
       const it = tag(s.bread.short, 'pain');
       it.world.set(game.world.cabinet.pos.x + 0.36, s.y + 0.02, game.world.cabinet.pos.z + 0.02);
       it.above = false;
-      return Object.assign(it, { shelf: s, last: -1 });
+      return Object.assign(it, { shelf: s, last: -1, product: true });
     });
     this.sideTags = game.extras.stations.map((st) => {
       const it = tag(st.side.plural, 'pain');
       it.world.copy(st.pos);
-      return Object.assign(it, { side: st.side, last: -1 });
+      return Object.assign(it, { side: st.side, last: -1, product: true });
     });
     this.ovenTag = tag('Four à pain', 'sauce');
     this.ovenTag.world.copy(game.bakery.pos).y += 0.52;
@@ -109,7 +109,8 @@ export class BinLabels {
       }
       const d = it.world.distanceTo(cam.position);
       const p = this.v.copy(it.world).project(cam);
-      const on = d < MAX_DIST && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
+      // un produit n'affiche son étiquette en permanence que s'il est en rupture ; sinon c'est la bulle au survol
+      const on = d < MAX_DIST && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05 && (!it.product || it.el.classList.contains('vide'));
       if (on) {
         const k = Math.max(this.game.quality?.small ? 0.95 : 0.72, Math.min(1.25, 1.25 / d)); // plus on est près, plus c'est gros
         it.el.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, ${it.above ? `calc(-100% - ${it.lift || 0}px)` : '0'}) scale(${k.toFixed(2)})`;

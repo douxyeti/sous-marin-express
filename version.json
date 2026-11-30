@@ -1,8 +1,19 @@
 {
-  "version": 36,
+  "version": 37,
   "date": "2026-11-29",
-  "notes": "Image moins grossie sur téléphone. Croustilles et biscuits à côté de la caisse. Bouton « Recommencer la journée ».",
+  "notes": "Les salades arrivent. Les noms des produits apparaissent en bulle sous le doigt.",
   "history": [
+    {
+      "v": 37,
+      "items": [
+        "Salades : environ un client sur cinq commande une salade (mêmes garnitures qu’un sous-marin, sans pain).",
+        "Touche la pile de bols, à côté du papier : un bol se pose sur la planche. Laitue d’abord, puis le reste.",
+        "Pour finir : prends le bol et touche la pile de bols pour mettre le couvercle, puis remets-le au client.",
+        "Les bols se commandent sur la tablette. Les employés font aussi les salades.",
+        "Prix d’une salade : celui du 6 pouces plus 1 $.",
+        "Les étiquettes des produits et des ingrédients ne sont plus affichées en permanence : le nom et le stock apparaissent en bulle sous le doigt ou la souris. Un produit en rupture garde son étiquette rouge."
+      ]
+    },
     {
       "v": 36,
       "items": [

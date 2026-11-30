@@ -67,12 +67,30 @@ function halfLoafGeo(len, top) {
   return g;
 }
 
+// ----- bol à salade -----
+export const BOWL_R = 0.085; // rayon du bord
+const BOWL_FLOOR = 0.054; // rayon utile pour poser les garnitures
+const BOWL_H = 0.042;
+let bowlGeo = null, domeGeo = null;
+function bowlMesh() {
+  bowlGeo ||= new THREE.LatheGeometry([[0, -0.004], [0.06, -0.004], [BOWL_R + 0.003, BOWL_H], [BOWL_R, BOWL_H], [0.058, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 40);
+  const m = new THREE.Mesh(bowlGeo, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.35, side: THREE.DoubleSide }));
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+function domeMesh() {
+  domeGeo ||= new THREE.SphereGeometry(BOWL_R + 0.002, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1);
+  const m = new THREE.Mesh(domeGeo, new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.26, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
+  m.position.y = BOWL_H;
+  return m;
+}
+
 const blobGeo = new THREE.SphereGeometry(0.0052, 8, 6);
 const _o = new THREE.Object3D(), _c = new THREE.Color();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sandwich {
-  constructor(game, { bread, len, pos, yaw = 0 }) {
+  constructor(game, { bread, len, pos, yaw = 0, bowl = false }) {
     const { scene, physics, T } = game, R = physics.R;
     this.game = game;
     this.bread = bread;
@@ -87,9 +105,11 @@ export class Sandwich {
     this.wrapped = false;
     this.cheese = [];
     this.meltMats = new Map();
+    this.bowl = !!bowl; // salade dans un bol plutôt que garnitures sur un pain
+    this.rz = bowl ? BOWL_R : RZ;
 
     this.crumbTint = new THREE.Color(bread.crumb ?? 0xffffff); // mie plus foncée pour les pains bruns
-    const tex = T.crusts[bread.id];
+    const tex = bowl ? {} : T.crusts[bread.id];
     this.crust = new THREE.MeshStandardMaterial({ map: tex.map, bumpMap: tex.bump, bumpScale: 1.4, roughness: 0.86, side: THREE.DoubleSide });
     this.crumb = new THREE.MeshStandardMaterial({ map: T.crumb, roughness: 0.95, side: THREE.DoubleSide });
 
@@ -102,14 +122,16 @@ export class Sandwich {
       m.castShadow = m.receiveShadow = true;
       return m;
     };
-    this.base = mk(false);
+    this.base = bowl ? bowlMesh() : mk(false);
     this.layers = new THREE.Group();
     this.lidPivot = new THREE.Group();
-    this.lidPivot.position.set(0, 0, RZ);
-    this.lidPivot.userData.part = 'lid';
-    this.lid = mk(true);
-    this.lid.position.z = -RZ;
-    this.lidPivot.add(this.lid);
+    if (!bowl) {
+      this.lidPivot.position.set(0, 0, RZ);
+      this.lidPivot.userData.part = 'lid';
+      this.lid = mk(true);
+      this.lid.position.z = -RZ;
+      this.lidPivot.add(this.lid);
+    }
     this.sauceMesh = new THREE.InstancedMesh(blobGeo, new THREE.MeshStandardMaterial({ roughness: 0.25 }), MAX_SAUCE);
     this.sauceMesh.setColorAt(0, _c.setHex(0xffffff)); // crée le tampon de couleurs avant le premier rendu
     this.sauceMesh.count = 0;
@@ -118,20 +140,22 @@ export class Sandwich {
     scene.add(g);
 
     this.nx = Math.ceil(len / CELL);
-    this.nz = 7;
+    this.nz = bowl ? Math.ceil((2 * BOWL_R) / CELL) : 7;
     this.hmap = new Float32Array(this.nx * this.nz);
     this.lastBlob = new THREE.Vector3(9, 9, 9);
 
-    const shape = R.ColliderDesc.roundCuboid(this.L - 0.014, 0.0015, 0.028, 0.012)
-      .setTranslation(0, -0.0135, 0).setDensity(320).setFriction(1).setRestitution(0.02);
-    this.ent = physics.addBody(g, [shape], { kind: 'sandwich', sandwich: this, label: '', hh: 0.03, rad: 0.05 });
+    const shape = bowl
+      ? R.ColliderDesc.cylinder(BOWL_H / 2 + 0.002, BOWL_R).setTranslation(0, BOWL_H / 2 - 0.002, 0).setDensity(260).setFriction(1).setRestitution(0.02)
+      : R.ColliderDesc.roundCuboid(this.L - 0.014, 0.0015, 0.028, 0.012)
+        .setTranslation(0, -0.0135, 0).setDensity(320).setFriction(1).setRestitution(0.02);
+    this.ent = physics.addBody(g, [shape], { kind: 'sandwich', sandwich: this, label: '', hh: bowl ? 0.024 : 0.03, rad: bowl ? 0.09 : 0.05 });
     this.relabel();
     this.applyLid();
     this.applyToast();
   }
 
   relabel() {
-    this.ent.label = this.wrapped
+    this.ent.label = this.bowl ? (this.wrapped ? 'Salade fermée' : 'Salade') : this.wrapped
       ? `Sous-marin ${this.size} po emballé`
       : `Sous-marin ${this.size} po${this.open ? '' : ' fermé'}`;
   }
@@ -139,7 +163,7 @@ export class Sandwich {
   // ----- carte des hauteurs : où en est la pile à chaque endroit du pain -----
   cells(lx, lz, r, fn) {
     const i0 = Math.floor((lx - r + this.L) / CELL), i1 = Math.floor((lx + r + this.L) / CELL);
-    const j0 = Math.floor((lz - r + RZ) / CELL), j1 = Math.floor((lz + r + RZ) / CELL);
+    const j0 = Math.floor((lz - r + this.rz) / CELL), j1 = Math.floor((lz + r + this.rz) / CELL);
     for (let i = Math.max(0, i0); i <= Math.min(this.nx - 1, i1); i++)
       for (let j = Math.max(0, j0); j <= Math.min(this.nz - 1, j1); j++) fn(i * this.nz + j);
   }
@@ -157,7 +181,12 @@ export class Sandwich {
   // ----- poser un morceau à l'endroit visé -----
   place(def, local) {
     if (!this.open || this.wrapped || this.pieces.length >= 160) return false;
-    const lx = clamp(local.x, -this.L + 0.012, this.L - 0.012), lz = clamp(local.z, -0.03, 0.03);
+    let lx = clamp(local.x, -this.L + 0.012, this.L - 0.012), lz = clamp(local.z, this.bowl ? -BOWL_R : -0.03, this.bowl ? BOWL_R : 0.03);
+    if (this.bowl) {
+      // dans le bol : le morceau reste sur le fond rond
+      const d = Math.hypot(lx, lz), m = Math.max(0.01, BOWL_FLOOR - def.r * 0.6);
+      if (d > m) { lx *= m / d; lz *= m / d; }
+    }
     const y = this.heightAt(lx, lz, def.r * 0.75);
     let mat = def.mat;
     if (def.cat === 'fromage') {
@@ -203,7 +232,8 @@ export class Sandwich {
   // ----- une goutte de sauce ; appelée en continu pendant qu'on presse la bouteille -----
   squirt(sauce, local) {
     if (!this.open || this.wrapped || this.sauceMesh.count >= MAX_SAUCE) return false;
-    const lx = clamp(local.x, -this.L + 0.008, this.L - 0.008), lz = clamp(local.z, -0.033, 0.033);
+    let lx = clamp(local.x, -this.L + 0.008, this.L - 0.008), lz = clamp(local.z, this.bowl ? -BOWL_R : -0.033, this.bowl ? BOWL_R : 0.033);
+    if (this.bowl) { const d = Math.hypot(lx, lz); if (d > BOWL_FLOOR) { lx *= BOWL_FLOOR / d; lz *= BOWL_FLOOR / d; } }
     if (Math.hypot(lx - this.lastBlob.x, lz - this.lastBlob.z) < 0.0055) return false;
     this.lastBlob.set(lx, 0, lz);
     // salière : grains fins, éparpillés ; bouteille : gouttes épaisses, en filet
@@ -247,6 +277,7 @@ export class Sandwich {
   }
 
   toggleLid() {
+    if (this.bowl) { if (this.wrapped) this.unwrap(); else this.wrap(); return; }
     if (this.wrapped) return;
     this.open = !this.open;
     this.game.sound?.play('depose');
@@ -258,6 +289,17 @@ export class Sandwich {
   }
 
   wrap() {
+    if (this.bowl) {
+      // salade : un couvercle transparent, et elle est prête à remettre
+      if (this.wrapped) return false;
+      this.wrapped = true;
+      this.open = false;
+      this.dome = domeMesh();
+      this.group.add(this.dome);
+      this.game.sound?.play('depose');
+      this.relabel();
+      return true;
+    }
     if (this.open || this.wrapped) return false;
     this.wrapped = true;
     for (const c of [this.base, this.layers, this.sauceMesh, this.lidPivot]) c.visible = false;
@@ -276,6 +318,15 @@ export class Sandwich {
   // Déballer : le papier s'enlève, le sous-marin réapparaît fermé (on peut ensuite le rouvrir).
   unwrap() {
     if (!this.wrapped) return false;
+    if (this.bowl) {
+      this.wrapped = false;
+      this.open = true;
+      this.dome?.removeFromParent();
+      this.dome = null;
+      this.game.sound?.play('depose');
+      this.relabel();
+      return true;
+    }
     this.wrapped = false;
     this.paper?.removeFromParent();
     this.paper = null;

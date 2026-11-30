@@ -10,10 +10,10 @@ import { Physics } from './physics.js';
 import { buildWorld, WALK } from './world.js';
 import { spawnProps, LOAF_LEN } from './props.js';
 import { stockBins, showBinLevel } from './food.js';
-import { Sandwich } from './sandwich.js';
+import { Sandwich, BOWL_R } from './sandwich.js';
 import { Oven } from './oven.js';
 import { Service } from './service.js';
-import { prix, BREADS, SIDES } from './data.js';
+import { prix, BREADS, SIDES, BOL, BOWLS } from './data.js';
 import { Extras } from './extras.js';
 import { Sound } from './audio.js';
 import { loadPeople } from './people.js';
@@ -29,6 +29,7 @@ import { Player } from './player.js';
 import { Hands } from './hands.js';
 
 const $ = (id) => document.getElementById(id);
+const COUNTER_Y = 0.92; // dessus du comptoir (voir world.js)
 const coarse = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
 // Mode léger : boîtier télé (Android sans écran tactile, comme le Fire TV) ou adresse terminée par ?leger.
@@ -187,6 +188,17 @@ async function boot() {
       game.service?.assign(s); // ce sous-marin est celui du billet choisi
       return s;
     },
+    // pile de bols : un bol à salade se pose sur la planche, devant le client qui a commandé une salade
+    makeBowl() {
+      const c = game.service?.freeFor(true);
+      const p = player.pos, x = c ? [-2.2, -0.7, 0.8][c.slot] : Math.max(-3.2, Math.min(3.2, p.x));
+      const s = new Sandwich(game, { bread: BOL, len: BOWL_R * 2, pos: new THREE.Vector3(x + (Math.random() - 0.5) * 0.04, COUNTER_Y + 0.02, -1.32), bowl: true });
+      s.ent.home.q.identity();
+      game.sandwiches.push(s);
+      game.service?.assign(s);
+      game.sound.play('depose');
+      return s;
+    },
     // couteau au milieu d'un pain de 12 pouces : deux pains de 6 pouces
     halveLoaf(ent) {
       const dir = new THREE.Vector3(1, 0, 0).applyQuaternion(ent.mesh.quaternion);
@@ -214,7 +226,7 @@ async function boot() {
   game.CATALOG = { ...game.FOOD };
   for (const bread of BREADS)
     game.CATALOG['pain_' + bread.id] = { id: 'pain_' + bread.id, name: `Pain ${bread.name.toLowerCase()}`, cat: 'pain', caseSize: 6, isBread: true, bread };
-  for (const sd of SIDES) game.CATALOG[sd.id] = { ...sd, name: sd.plural, cat: 'extra', isExtra: true };
+  for (const sd of [...SIDES, BOWLS]) game.CATALOG[sd.id] = { ...sd, name: sd.plural, cat: 'extra', isExtra: true };
   game.extras = new Extras(game);
   game.oven = new Oven(game, world.oven);
   $('loading').textContent = 'Arrivée des clients…';
@@ -241,6 +253,30 @@ async function boot() {
   player.onDrag = (x, y) => hands.dragTo(x, y);
   player.onRelease = () => hands.releasePress();
   player.onStep = () => game.sound.play('pas');
+
+  // ----- bulle au survol : le nom de ce qui est sous le doigt ou la souris -----
+  const bubble = $('bulle');
+  let bubbleAt = 0, bubbleOff = 0;
+  const showBubble = (e) => {
+    if (!player.enabled || player.locked || player.stick.id === e.pointerId) return;
+    const now = performance.now();
+    if (e.type === 'pointermove' && now - bubbleAt < 90) return;
+    bubbleAt = now;
+    const a = hands.resolve(hands.pick((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+    const text = a?.text || '';
+    clearTimeout(bubbleOff);
+    bubble.classList.toggle('on', !!text);
+    if (!text) return;
+    if (bubble.textContent !== text) bubble.textContent = text;
+    const x = Math.max(90, Math.min(innerWidth - 90, e.clientX)), up = e.clientY > 110;
+    bubble.style.transform = `translate(${x}px, ${e.clientY + (up ? -62 : 62)}px) translate(-50%, ${up ? '-100%' : '0'})`;
+  };
+  const hideBubble = (ms) => { clearTimeout(bubbleOff); bubbleOff = setTimeout(() => bubble.classList.remove('on'), ms); };
+  canvas.addEventListener('pointerdown', (e) => setTimeout(() => showBubble(e), 0));
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' || e.pressure > 0) showBubble(e); });
+  canvas.addEventListener('pointerup', () => hideBubble(900));
+  canvas.addEventListener('pointercancel', () => hideBubble(0));
+  canvas.addEventListener('pointerleave', () => hideBubble(0));
 
   // ----- accueil / pause -----
   const start = $('start'), play = $('play'), hud = $('hud');
