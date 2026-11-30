@@ -1,8 +1,14 @@
 {
-  "version": 49,
+  "version": 50,
   "date": "2026-11-30",
-  "notes": "Image déformée sur iPhone : elle se recale toute seule sur la vraie taille de l’écran.",
+  "notes": "iPhone : la page ne peut plus grossir par double toucher ou pincement.",
   "history": [
+    {
+      "v": 50,
+      "items": [
+        "iPhone : un double toucher ou un pincement sur le billet, une liste ou un bouton ne grossit plus la page."
+      ]
+    },
     {
       "v": 49,
       "items": [

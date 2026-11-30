@@ -149,6 +149,8 @@ async function boot() {
     camera.fov = w < h ? (small ? 73 : 84) : Math.min(68, maxH);
     camera.updateProjectionMatrix();
   };
+  // iPhone : le pincement à deux doigts hors de l'image (billet, listes) grossissait la page et la laissait déformée
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
   addEventListener('resize', resize);
   addEventListener('orientationchange', () => { for (const ms of [0, 250, 700]) setTimeout(resize, ms); });
   addEventListener('pageshow', resize);

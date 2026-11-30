@@ -615,3 +615,6 @@ body.small-screen #bulle { font-size: 16px; }
 body.small-screen #ticket:not(.open) .part.next, body.small-screen #ticket:not(.open) .part.done { display: none; }
 #ticket .part b { float: none; }
 #ticket ul.next li::before { content: "·"; }
+
+/* zoom de page : un double toucher sur le billet, une liste ou un bouton ne doit jamais grossir la page */
+html, body { touch-action: manipulation; }
