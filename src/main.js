@@ -259,7 +259,8 @@ async function boot() {
   const bubble = $('bulle');
   let bubbleAt = 0, bubbleOff = 0;
   const showBubble = (e) => {
-    if (!player.enabled || player.locked || player.stick.id === e.pointerId) return;
+    if (!player.enabled || player.locked) return;
+    if (player.stick.id === e.pointerId && Math.hypot(player.stick.x, player.stick.y) > 0.25) { bubble.classList.remove('on'); return; } // le pouce marche : pas de bulle
     const now = performance.now();
     if (e.type === 'pointermove' && now - bubbleAt < 90) return;
     bubbleAt = now;
@@ -281,11 +282,11 @@ async function boot() {
     clearTimeout(hover.timer);
     Object.assign(hover, { id: e.pointerId, on: false, last: e });
     hover.timer = setTimeout(() => {
-      if (hover.id !== e.pointerId || player.stick.id === e.pointerId || hands.pouring) return;
+      if (hover.id !== e.pointerId || hands.pouring) return;
       hover.on = true;
       if (player.look.id === e.pointerId) player.look.t = -1e9; // ce toucher n'est plus un « toucher bref » : il ne sélectionne pas
       showBubble(hover.last);
-    }, 330);
+    }, 260);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') { if (!e.buttons) showBubble(e); return; }
@@ -299,6 +300,18 @@ async function boot() {
   });
   canvas.addEventListener('pointercancel', () => hideBubble(0));
   canvas.addEventListener('pointerleave', () => hideBubble(0));
+  // Souris verrouillée (viseur au centre) : la même bulle, au-dessus du viseur, pour ce qu'on vise.
+  let centerText = '';
+  const centerBubble = () => {
+    const text = player.enabled && player.locked ? hands.act?.text || '' : null;
+    if (text === null) { if (centerText) { centerText = ''; bubble.classList.remove('on'); } return; }
+    if (text === centerText) return;
+    centerText = text;
+    bubble.classList.toggle('on', !!text);
+    if (!text) return;
+    bubble.textContent = text;
+    bubble.style.transform = `translate(${innerWidth / 2}px, ${innerHeight / 2 - 46}px) translate(-50%, -100%)`;
+  };
 
   // ----- accueil / pause -----
   const start = $('start'), play = $('play'), hud = $('hud');
@@ -453,6 +466,7 @@ async function boot() {
     }
     physics.step(dt);
     hands.show(dt);
+    centerBubble();
     binLabels.update();
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);
@@ -460,7 +474,7 @@ async function boot() {
   });
 
   // accès pour le débogage et les tests automatisés
-  window.__game = { perf, lighten, THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, updates, enter, pause, quality, composer, aoPass, frames: () => frames };
+  window.__game = { perf, lighten, centerBubble, THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, updates, enter, pause, quality, composer, aoPass, frames: () => frames };
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

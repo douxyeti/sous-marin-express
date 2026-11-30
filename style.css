@@ -590,3 +590,5 @@ h1 span { color: var(--tomato); font-style: italic; }
 #bulle { position: fixed; left: 0; top: 0; z-index: 85; display: none; max-width: 70vw; padding: 9px 14px; border-radius: 12px; background: rgba(20, 22, 26, .94); color: #fff; font-size: 17px; font-weight: 800; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 2px var(--gold), 0 6px 18px rgba(0, 0, 0, .5); }
 #bulle.on { display: block; }
 body.small-screen #bulle { font-size: 16px; }
+/* le texte du viseur est remplace par la bulle */
+#label { display: none !important; }

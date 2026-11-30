@@ -1,8 +1,15 @@
 {
-  "version": 38,
+  "version": 39,
   "date": "2026-11-29",
-  "notes": "L’inventaire suit les ventes, même si le jeu redémarre en pleine journée.",
+  "notes": "La bulle du nom apparaît au survol dans tous les cas : souris, viseur au centre, doigt posé.",
   "history": [
+    {
+      "v": 39,
+      "items": [
+        "Bulle au survol : avec la souris verrouillée, elle s’affiche au-dessus du viseur pour ce que tu vises.",
+        "Au doigt : laisse-le posé un quart de seconde, même à gauche de l’écran."
+      ]
+    },
     {
       "v": 38,
       "items": [
