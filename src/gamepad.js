@@ -66,6 +66,21 @@ export class Pad {
       if (this.isOpen) this.render();
     });
     addEventListener('gamepaddisconnected', () => { if (this.isOpen) this.render(); });
+    // Télécommande (Fire TV, etc.) ou clavier dans les menus : flèches pour changer de bouton, centre ou Entrée pour valider.
+    addEventListener('keydown', (e) => {
+      const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+      const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
+      if (!dir && !ok) return;
+      const screen = this.screen();
+      if (!screen || this.capture) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.game.player.keys.clear();
+      const list = this.prepFocus(screen);
+      if (dir) this.moveFocus(list, dir);
+      else this.focusEl?.click();
+    }, true);
+    this.statusEl = document.getElementById('padstatus');
     // souris ou doigt : on quitte le mode manette
     addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.setActive(false); });
     addEventListener('pointerdown', (e) => { if (e.isTrusted) this.setActive(false); });
@@ -131,7 +146,17 @@ export class Pad {
     return start.classList.contains('gone') ? null : start;
   }
 
+  // Ligne de l'écran d'accueil : le navigateur voit-il une manette ?
+  showStatus() {
+    const list = this.pads();
+    const text = list.length
+      ? `Manette vue : ${list.map((p) => `${this.shortName(p)} (${p.buttons.length} boutons)`).join(' · ')}`
+      : navigator.getGamepads ? 'Manette : aucune vue. Appuie sur un bouton de la manette.' : 'Manette : ce navigateur ne sait pas lire les manettes.';
+    if (text !== this.statusText) { this.statusText = text; this.statusEl.textContent = text; this.statusEl.classList.toggle('ok', !!list.length); }
+  }
+
   update(dt) {
+    this.showStatus();
     const gp = this.pad, player = this.game.player;
     if (!gp) { player.pad.x = player.pad.y = 0; player.pad.run = false; return; }
     if (this.capture) { this.captureStep(gp, dt); return; }
@@ -194,7 +219,8 @@ export class Pad {
   sig(el) {
     return el.id || JSON.stringify(el.dataset) + '|' + (Object.keys(el.dataset).length ? '' : el.textContent);
   }
-  nav(root, s, down, dt) {
+  // Liste des boutons de l'écran, avec un bouton choisi (retrouvé s'il a été redessiné).
+  prepFocus(root) {
     const list = this.buttonsIn(root);
     // nouvel écran : on repart de son bouton principal
     if (root !== this.lastRoot) { this.lastRoot = root; this.focus(null); this.focusSig = null; }
@@ -205,25 +231,31 @@ export class Pad {
       this.focusEl = null;
       this.focus(again || list.find((b) => b.id === 'play') || list.find((b) => !b.classList.contains('fermer') && b.id !== 'tab-close') || list[0] || null);
     }
+    return list;
+  }
+  moveFocus(list, dir) {
+    if (!this.focusEl) return;
+    const r0 = this.focusEl.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+    const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+    let best = null, bestScore = Infinity;
+    for (const b of list) {
+      if (b === this.focusEl) continue;
+      const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+      const along = dx * ux + dy * uy, side = Math.abs(dx * uy) + Math.abs(dy * ux);
+      if (along < 6) continue;
+      const score = along + side * 2.5;
+      if (score < bestScore) { bestScore = score; best = b; }
+    }
+    if (best) this.focus(best);
+  }
+  nav(root, s, down, dt) {
+    const list = this.prepFocus(root);
     // direction, avec répétition quand on la tient
     const dir = s.b.up || s.ly < -0.6 ? 'up' : s.b.down || s.ly > 0.6 ? 'down' : s.b.left || s.lx < -0.6 ? 'left' : s.b.right || s.lx > 0.6 ? 'right' : '';
     let move = false;
     if (dir !== this.repeat.dir) { this.repeat = { dir, t: 0.38 }; move = !!dir; }
     else if (dir && (this.repeat.t -= dt) <= 0) { this.repeat.t = 0.13; move = true; }
-    if (move && this.focusEl) {
-      const r0 = this.focusEl.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
-      const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
-      let best = null, bestScore = Infinity;
-      for (const b of list) {
-        if (b === this.focusEl) continue;
-        const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
-        const along = dx * ux + dy * uy, side = Math.abs(dx * uy) + Math.abs(dy * ux);
-        if (along < 6) continue;
-        const score = along + side * 2.5;
-        if (score < bestScore) { bestScore = score; best = b; }
-      }
-      if (best) this.focus(best);
-    }
+    if (move) this.moveFocus(list, dir);
     // stick droit : faire défiler la liste
     if (s.ry) {
       const box = [...root.querySelectorAll('.liste, #tab-list, #tab-accounts, .corps')].find((e) => e.getClientRects().length && e.scrollHeight > e.clientHeight + 2);
