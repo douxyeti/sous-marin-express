@@ -1,8 +1,16 @@
 {
-  "version": 43,
+  "version": 44,
   "date": "2026-11-30",
-  "notes": "Les clients arrivent au hasard, plus en file serrée.",
+  "notes": "Tu assignes toi-même les tâches de chaque employé.",
   "history": [
+    {
+      "v": 44,
+      "items": [
+        "Tablette, onglet Employés : sous chaque employé, ses tâches. Touche une tâche pour l’assigner ou la retirer.",
+        "Un employé ne fait que les tâches cochées. Le caissier, au départ, ne fait qu’encaisser.",
+        "Sous-marins : l’employé ne prend plus ton client, sauf si tu coches cette tâche."
+      ]
+    },
     {
       "v": 43,
       "items": [

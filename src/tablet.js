@@ -25,10 +25,11 @@ export class Tablet {
     this.tab = 'inv';
     this.accEl = document.getElementById('tab-accounts');
     this.accEl.addEventListener('click', (e) => {
-      const st = e.target.closest('button[data-hire],button[data-fire],button[data-post]');
+      const st = e.target.closest('button[data-hire],button[data-fire],button[data-post],button[data-task]');
       if (st) {
         const staff = this.game.staff;
-        if (st.dataset.hire) staff.hire(st.dataset.hire);
+        if (st.dataset.task) staff.toggleTask(st.dataset.who, st.dataset.task);
+        else if (st.dataset.hire) staff.hire(st.dataset.hire);
         else if (st.dataset.fire) staff.fire(st.dataset.fire);
         else staff.setPost(st.dataset.who, st.dataset.post);
         this.render();
@@ -174,12 +175,18 @@ export class Tablet {
     for (const c of CANDIDATES.filter((c) => !staff.has(c.id)))
       html += `<tr><td><b>${c.name}</b></td><td>${c.about}</td><td>${dots(c.speed)}</td><td>${prix(c.wage)} / jour</td><td><button type="button" class="act go" data-hire="${c.id}">Embaucher</button></td></tr>`;
     if (staff.team.length === CANDIDATES.length) html += '<tr><td colspan="5">Tous les candidats travaillent déjà pour toi.</td></tr>';
-    html += '</table><h3>Description des tâches <small>par poste, par ordre de priorité</small></h3><div class="taches">';
-    for (const [id, name] of POSTS) {
-      const who = staff.team.filter((e) => e.post === id).map((e) => e.def.name).join(', ');
-      html += `<div><b>${name}</b><small>${who || 'personne à ce poste'}</small><ol>${TASKS[id].map((t) => `<li>${t}</li>`).join('')}</ol></div>`;
+    html += '</table>';
+    // les tâches : le patron les assigne une par une, à chaque employé
+    if (staff.team.length) html += '<h3>Tâches assignées <small>touche une tâche pour l’assigner ou la retirer</small></h3><div class="taches">';
+    for (const e of staff.team) {
+      const list = TASKS[e.post];
+      html += `<div><b>${e.def.name}</b><small>Poste : ${staff.postName(e.post)}</small>` +
+        (list.length ? list.map(([key, text]) => {
+          const on = staff.can(e, key);
+          return `<button type="button" class="tache ${on ? 'on' : ''}" data-task="${key}" data-who="${e.def.id}"><i>${on ? '✓' : '○'}</i><span>${text}</span></button>`;
+        }).join('') : '<p>En pause : aucune tâche.</p>') + '</div>';
     }
-    html += '</div>';
+    if (staff.team.length) html += '</div><p class="aide">Un employé ne fait que les tâches cochées. Ce qui n’est assigné à personne, c’est toi qui le fais.</p>';
     this.accEl.innerHTML = html;
   }
 

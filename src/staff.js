@@ -21,30 +21,27 @@ export const POSTS = [
   ['repos', 'En pause'],
 ];
 const POST_NAME = Object.fromEntries(POSTS);
-// Description de tâches de chaque poste, affichée sur la tablette (par ordre de priorité).
+// Les tâches de chaque poste : [clé, description, faite d'office]. C'est le patron qui les assigne, une par une,
+// à chaque employé sur la tablette. Un employé ne fait que ce qui lui est assigné.
 export const TASKS = {
   sousmarins: [
-    'Prend un client du comptoir que personne ne sert',
-    'Sort le bon pain, ou un bol pour une salade',
-    'Garnit : viandes et fromage, puis légumes',
-    'Grille au four si le client l’a demandé',
-    'Met les sauces, ferme et emballe',
-    'Remet la commande au client à la caisse',
+    ['sousmarins', 'Fait les sous-marins des clients que personne ne sert', true],
+    ['salades', 'Fait les salades', true],
+    ['monclient', 'Prend aussi mon client si je ne m’en occupe pas après 15 secondes', false],
   ],
   caisse: [
-    'Encaisse le client et lui remet biscuits, croustilles et verre',
-    'Débarrasse les tables : ramasse les plateaux laissés en salle',
-    'Range les livraisons de biscuits, croustilles, verres et bols',
-    'Emballe un sous-marin fermé qui attend sur le comptoir',
-    'Caisse vide et client qui attend depuis 30 secondes : fait son sous-marin',
+    ['encaisser', 'Encaisse le client et lui remet biscuits, croustilles et verre', true],
+    ['plateaux', 'Débarrasse les tables : ramasse les plateaux laissés en salle', false],
+    ['ranger', 'Range les livraisons de biscuits, croustilles, verres et bols', false],
+    ['emballer', 'Emballe un sous-marin fermé qui attend sur le comptoir', false],
+    ['aider', 'Caisse vide et client qui attend depuis 30 secondes : fait sa commande', false],
   ],
   preparation: [
-    'Va chercher les caisses livrées',
-    'Coupe les viandes, les fromages et les légumes',
-    'Cuit les pâtons et range les pains',
-    'Remplit les bacs du comptoir',
+    ['couper', 'Coupe les viandes, les fromages et les légumes livrés, et remplit les bacs', true],
+    ['pains', 'Cuit les pâtons et range les pains', true],
+    ['accomp', 'Range les biscuits, croustilles, verres et bols livrés', true],
   ],
-  repos: ['Ne fait rien. Son salaire est payé quand même.'],
+  repos: [],
 };
 // le passage au bout du comptoir, côté caisse : par où l'on va de la cuisine à la salle
 const PASS_X = 4.05, LANE_Z = 0.9;
@@ -58,7 +55,7 @@ export class Staff {
     this.team = []; // { def, post, fig, group, job, timer }
     for (const s of game.service.savedStaff || []) {
       const def = CANDIDATES.find((c) => c.id === s.id);
-      if (def) this.add(def, s.post);
+      if (def) this.add(def, s.post, s.tasks);
     }
   }
 
@@ -66,11 +63,11 @@ export class Staff {
   has(id) {
     return this.team.some((e) => e.def.id === id);
   }
-  add(def, post = 'sousmarins') {
+  add(def, post = 'sousmarins', tasks = {}) {
     const fig = this.game.people ? this.game.people.make(def.sexe) : null;
     const group = fig ? fig.group : new THREE.Group();
     this.game.scene.add(group);
-    const e = { def, post, fig, group, job: null, timer: 0, wait: 0 };
+    const e = { def, post, fig, group, job: null, timer: 0, wait: 0, tasks: { ...tasks } };
     this.team.push(e);
     this.place(e, true);
     return e;
@@ -101,7 +98,20 @@ export class Staff {
     this.game.service.save();
   }
   list() {
-    return this.team.map((e) => ({ id: e.def.id, post: e.post }));
+    return this.team.map((e) => ({ id: e.def.id, post: e.post, tasks: e.tasks }));
+  }
+  // Cette tâche est-elle assignée à cet employé ? Sans choix du patron : ce qui est fait d'office.
+  can(e, key) {
+    if (key in e.tasks) return !!e.tasks[key];
+    for (const list of Object.values(TASKS)) for (const [k, , on] of list) if (k === key) return on;
+    return false;
+  }
+  toggleTask(id, key) {
+    const e = this.team.find((x) => x.def.id === id);
+    if (!e) return;
+    e.tasks[key] = !this.can(e, key);
+    if (!e.tasks[key]) this.drop(e); // tâche retirée : il lâche ce qu'il faisait
+    this.game.service.save();
   }
   wages() {
     return this.team.reduce((n, e) => n + e.def.wage, 0);
@@ -201,8 +211,8 @@ export class Staff {
     if (!e.job) {
       // un client du comptoir sans sous-marin, que personne n'a pris, et qui n'est pas celui du joueur
       // d'abord un client qui n'est pas celui du joueur ; celui du joueur seulement s'il attend depuis 15 secondes
-      const free = svc.atCounter().filter((x) => x.state === 'commande' && !x.sandwich && !x.worker);
-      const c = free.find((x) => x !== svc.active) || free.find((x) => svc.clock - (x.orderedAt ?? svc.clock) > 15);
+      const free = svc.atCounter().filter((x) => x.state === 'commande' && !x.sandwich && !x.worker && this.can(e, x.order.salad ? 'salades' : 'sousmarins'));
+      const c = free.find((x) => x !== svc.active) || (this.can(e, 'monclient') ? free.find((x) => svc.clock - (x.orderedAt ?? svc.clock) > 15) : null);
       if (!c) return;
       c.worker = e;
       e.job = { customer: c, steps: this.plan(e, c), i: 0, sandwich: null };
@@ -269,7 +279,7 @@ export class Staff {
     this.place(e);
     // 1. un client à encaisser
     const c = svc.line.filter((x) => x.state === 'paie').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))[0];
-    if (c) {
+    if (c && this.can(e, 'encaisser')) {
       e.doing = 'encaisse un client';
       if (!this.here(e)) return;
       // le temps de remettre les accompagnements et de taper la vente
@@ -284,7 +294,7 @@ export class Staff {
       return;
     }
     // 2. un plateau laissé sur une table
-    const tray = svc.trays.find((t) => !t.taken);
+    const tray = this.can(e, 'plateaux') && svc.trays.find((t) => !t.taken);
     if (tray) {
       tray.taken = true;
       const s = tray.seat, p = e.group.position;
@@ -295,7 +305,7 @@ export class Staff {
       return;
     }
     // 3. une caisse de biscuits, croustilles, verres ou bols à ranger
-    const crate = g.delivery.alive().find((x) => x.food.isExtra && x !== g.hands.held && !x.taken);
+    const crate = this.can(e, 'ranger') && g.delivery.alive().find((x) => x.food.isExtra && x !== g.hands.held && !x.taken);
     if (crate) {
       crate.taken = true;
       e.job = { kind: 'caisse', crate, t: 6 / e.def.speed };
@@ -306,14 +316,14 @@ export class Staff {
       const idle = !s.bowl && !s.open && !s.wrapped && !s.ent.dead && s.ent !== g.hands.held && !g.oven.holds(s) && !s.owner?.worker;
       s.shutT = idle ? (s.shutT || 0) + dt : 0;
     }
-    const shut = g.sandwiches.find((s) => s.shutT > 4 && !this.team.some((o) => o.job?.s === s));
+    const shut = this.can(e, 'emballer') && g.sandwiches.find((s) => s.shutT > 4 && !this.team.some((o) => o.job?.s === s));
     if (shut) {
       e.job = { kind: 'emballe', s: shut, t: 2 / e.def.speed };
       e.goal = { x: Math.max(-3.2, Math.min(3.3, shut.group.position.x)), z: -2.02, ry: 0 };
       return;
     }
     // 5. coup de main : un client attend depuis 30 secondes et personne ne s'en occupe
-    const late = svc.atCounter().find((x) => x.state === 'commande' && !x.sandwich && !x.worker && svc.clock - (x.orderedAt ?? svc.clock) > 30);
+    const late = this.can(e, 'aider') && svc.atCounter().find((x) => x.state === 'commande' && !x.sandwich && !x.worker && svc.clock - (x.orderedAt ?? svc.clock) > 30);
     if (late) {
       late.worker = e;
       e.job = { customer: late, steps: this.plan(e, late), i: 0, sandwich: null };
@@ -325,8 +335,7 @@ export class Staff {
   workPrep(e, dt) {
     const g = this.game;
     if (!e.job) {
-      const crate = g.delivery.alive().find((x) => x !== g.hands.held && !x.taken);
-      // (les caisses d'accompagnements sont aussi prises par la caisse)
+      const crate = g.delivery.alive().find((x) => x !== g.hands.held && !x.taken && this.can(e, x.food.isBread ? 'pains' : x.food.isExtra ? 'accomp' : 'couper'));
       if (!crate) return;
       crate.taken = true;
       e.job = { crate };

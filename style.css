@@ -600,3 +600,8 @@ body.small-screen #bulle { font-size: 16px; }
 #tablet .taches small { opacity: .7; }
 #tablet .taches ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.35; }
 #tablet .taches li { margin: 3px 0; }
+
+#tablet .taches .tache { display: flex; gap: 8px; align-items: flex-start; width: 100%; margin-top: 6px; padding: 9px 10px; border: 0; border-radius: 9px; background: #2a323c; color: var(--cream); font: inherit; font-size: 13px; text-align: left; cursor: pointer; opacity: .6; }
+#tablet .taches .tache.on { opacity: 1; background: #24523a; }
+#tablet .taches .tache i { font-style: normal; font-weight: 900; width: 16px; flex: none; }
+#tablet .taches p { margin: 6px 0 0; opacity: .7; }
