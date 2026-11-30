@@ -618,3 +618,29 @@ body.small-screen #ticket:not(.open) .part.next, body.small-screen #ticket:not(.
 
 /* zoom de page : un double toucher sur le billet, une liste ou un bouton ne doit jamais grossir la page */
 html, body { touch-action: manipulation; }
+
+/* tablette, onglet Menu : les créations du patron */
+#tablet[data-tab="menu"] #tab-accounts { display: block; }
+#tablet[data-tab="menu"] .cols, #tablet[data-tab="menu"] #tab-list, #tablet[data-tab="menu"] footer { display: none; }
+#tab-accounts button { font: inherit; }
+#tab-accounts .mgros { display: block; width: 100%; min-height: 46px; margin: 6px 0; border: 0; border-radius: 11px; background: var(--gold); color: #241a08; font-size: 16px; font-weight: 800; cursor: pointer; }
+#tab-accounts .mgros:disabled { opacity: .4; }
+#tab-accounts td small { opacity: .7; font-size: 12px; }
+#tab-accounts tr.retire td:first-child { opacity: .5; }
+#tab-accounts .mact button, #tab-accounts .mfin button:not(.mgros) { min-height: 38px; margin-left: 6px; padding: 0 12px; border: 0; border-radius: 9px; background: #2a323c; color: var(--cream); font-size: 14px; font-weight: 700; cursor: pointer; }
+#tab-accounts .mnom { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+#tab-accounts .mnom input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 2px solid #46525f; border-radius: 10px; background: #12161b; color: var(--cream); font: inherit; font-size: 17px; -webkit-user-select: text; user-select: text; }
+#tab-accounts .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+#tab-accounts .mgrid > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px 5px 10px; border-radius: 10px; background: #222a33; font-size: 14px; }
+#tab-accounts .mgrid > div.on { background: #24523a; font-weight: 700; }
+#tab-accounts .qte { display: flex; align-items: center; gap: 4px; flex: none; }
+#tab-accounts .qte button { width: 40px; height: 36px; border: 0; border-radius: 9px; background: #2a323c; color: var(--cream); font-size: 21px; line-height: 1; cursor: pointer; }
+#tab-accounts .mgrid .qte b { min-width: 22px; text-align: center; }
+#tab-accounts .mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+#tab-accounts .mchips button { min-height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: #222a33; color: var(--cream); font-size: 14px; cursor: pointer; opacity: .75; }
+#tab-accounts .mchips button.on { background: #24523a; opacity: 1; font-weight: 700; }
+#tab-accounts .mprix { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+#tab-accounts .mprix .qte b { min-width: 70px; text-align: center; font-size: 17px; }
+#tab-accounts .mfin { display: flex; align-items: center; gap: 4px; margin-top: 12px; }
+#tab-accounts .mfin .mgros { flex: 1; margin: 0; }
+#tablet[data-tab="menu"] #tab-forecast { display: none; } /* toute la hauteur pour la fiche */

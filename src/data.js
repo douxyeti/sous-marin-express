@@ -32,7 +32,8 @@ export const BIN_LAYOUT = {
     ['cornichons', 'jalapenos', 'epinards', 'bananes', 'carottes', 'champignons', 'avocat', 'mais'],
   ],
 };
-export const FROMAGES = ['Cheddar', 'Suisse', 'Provolone'];
+export const FROMAGES = ['Cheddar', 'Suisse', 'Provolone', 'Mozzarella'];
+export const MAX_CREATIONS = 8; // sous-marins créés par le patron, au plus
 export const EXTRAS = [
   ['Bacon', 1.5],
   ['Double viande', 2.5],

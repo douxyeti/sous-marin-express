@@ -342,22 +342,24 @@ function menuSubs(title, items) {
   g.textAlign = 'right';
   g.fillText('6 po', W - 190, 132);
   g.fillText('12 po', W - 36, 132);
+  // plus de quatre sous-marins sur le panneau : les lignes se resserrent et l'écriture rapetisse d'autant
+  const s = Math.min(1, 4 / Math.max(1, items.length)), px = (n) => Math.round(n * Math.max(s, 0.52));
   items.forEach((it, i) => {
-    const y = 196 + i * 106;
+    const y = 160 + 36 * s + i * 106 * s;
     g.textAlign = 'left';
     g.fillStyle = '#fff6e6';
-    g.font = '800 40px "Segoe UI", Arial, sans-serif';
-    g.fillText(it.name, 36, y);
+    g.font = `800 ${px(40)}px "Segoe UI", Arial, sans-serif`;
+    g.fillText(it.name, 36, y, W - 400);
     g.fillStyle = '#b9b0a2';
-    g.font = '400 25px "Segoe UI", Arial, sans-serif';
-    g.fillText(it.desc, 36, y + 40);
+    g.font = `400 ${px(25)}px "Segoe UI", Arial, sans-serif`;
+    g.fillText(it.desc, 36, y + 40 * s, W - 72);
     g.textAlign = 'right';
     g.fillStyle = '#fff6e6';
-    g.font = '700 34px "Segoe UI", Arial, sans-serif';
+    g.font = `700 ${px(34)}px "Segoe UI", Arial, sans-serif`;
     g.fillText(prix(it.p6), W - 190, y);
     g.fillText(prix(it.p12), W - 36, y);
     g.fillStyle = 'rgba(255,246,230,.12)';
-    g.fillRect(36, y + 70, W - 72, 2);
+    g.fillRect(36, y + 70 * s, W - 72, 2);
   });
   return { c };
 }
@@ -428,7 +430,13 @@ function paperTex() {
 
 // Réimprime les deux panneaux de sous-marins avec les prix du moment.
 export function refreshMenuPrices(T, items) {
-  [['Les classiques', items.slice(0, 4)], ['Les grillés', items.slice(4, 8)]].forEach(([title, list], i) => {
+  // d'habitude : les froids d'un côté, les grillés de l'autre. Si un panneau déborde ou reste vide, on partage en deux.
+  let a = items.filter((m) => !m.grille), b = items.filter((m) => m.grille), ta = 'Les classiques', tb = 'Les grillés';
+  if (a.length > 8 || b.length > 8 || !a.length || !b.length) {
+    const h = Math.ceil(items.length / 2);
+    a = items.slice(0, h); b = items.slice(h); ta = 'Notre menu'; tb = b.length ? 'Notre menu, suite' : 'Notre menu';
+  }
+  [[ta, a], [tb, b]].forEach(([title, list], i) => {
     T.menus[i].image = menuSubs(title, list).c;
     T.menus[i].needsUpdate = true;
   });

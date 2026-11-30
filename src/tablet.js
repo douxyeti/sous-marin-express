@@ -1,5 +1,6 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
-import { prix, MENU, RECIPES, CHEESE_PORTION } from './data.js';
+import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS } from './data.js';
+import { BASE_MENU } from './service.js';
 import { CANDIDATES, POSTS, TASKS } from './staff.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
@@ -24,7 +25,13 @@ export class Tablet {
     this.isOpen = false;
     this.tab = 'inv';
     this.accEl = document.getElementById('tab-accounts');
+    this.draft = null; // sous-marin en cours de création ou de modification (onglet Menu)
+    this.accEl.addEventListener('input', (e) => { if (e.target.id === 'm-name' && this.draft) { this.draft.name = e.target.value; this.draft.named = true; } });
+    // on écrit un nom : les touches ne doivent pas faire marcher le joueur ni fermer la tablette
+    this.accEl.addEventListener('keydown', (e) => { if (e.target.id === 'm-name') { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
     this.accEl.addEventListener('click', (e) => {
+      const mb = e.target.closest('button[data-m]');
+      if (mb) { this.menuClick(mb.dataset); return; }
       const st = e.target.closest('button[data-hire],button[data-fire],button[data-post],button[data-task]');
       if (st) {
         const staff = this.game.staff;
@@ -109,8 +116,9 @@ export class Tablet {
   // Ce que coûte un sous-marin de 6 pouces en ingrédients (viandes, 2 fromages, 3 légumes de 3 morceaux).
   costOf(item) {
     const per = (cat) => CASE_PRICE[cat] / CASE_SIZE;
-    const meat = Object.values(RECIPES[item.id]).reduce((n, q) => n + q, 0) * per('viande');
-    return CASE_PRICE.pain / 12 + meat + CHEESE_PORTION * per('fromage') + (item.id === 'jardinier' ? 15 : 9) * per('legume');
+    const meat = Object.values(item.meats || RECIPES[item.id] || {}).reduce((n, q) => n + q, 0) * per('viande');
+    const veg = item.id === 'jardinier' ? 15 : Math.max(9, (item.veg?.length || 0) * 3 + 3);
+    return CASE_PRICE.pain / 12 + meat + CHEESE_PORTION * per('fromage') + veg * per('legume');
   }
 
   renderAccounts() {
@@ -140,6 +148,94 @@ export class Tablet {
     for (const e of [...svc.ledger].reverse().slice(0, 60))
       html += `<tr><td>${e.d}</td><td>${e.label}</td><td>${TYPE[e.type] || e.type}</td><td>${money(e.a)}</td></tr>`;
     html += '</table>';
+    this.accEl.innerHTML = html;
+  }
+
+  // ----- onglet Menu : les sous-marins offerts, et les créations du patron -----
+  fairPrice(d) {
+    return Math.round(this.costOf({ id: '', meats: d.meats, veg: d.veg }) * 2.4 * 4) / 4;
+  }
+  byCat(cat) {
+    return Object.values(this.game.CATALOG).filter((f) => f.cat === cat);
+  }
+  // Une fiche déjà remplie : une viande qu'aucun sous-marin du menu n'utilise encore, et un nom tout trouvé.
+  newDraft() {
+    const used = new Set(MENU.flatMap((m) => Object.keys(m.meats || RECIPES[m.id] || {})));
+    const meats = this.byCat('viande');
+    const first = meats.find((f) => !used.has(f.id)) || meats[0];
+    return { id: null, name: '', named: false, meats: { [first.id]: 4 }, cheese: null, veg: [], grille: false, price: null };
+  }
+  draftName(d) {
+    if (d.named) return d.name;
+    const top = Object.entries(d.meats).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1])[0];
+    const base = top ? this.game.CATALOG[top[0]].name.split(' ')[0] : d.veg.length ? 'Végé' : 'Sous-marin';
+    return `${base} du patron`;
+  }
+  menuClick(ds) {
+    const svc = this.game.service, d = this.draft;
+    this.menuNote = '';
+    if (ds.m === 'new') this.draft = this.newDraft();
+    else if (ds.m === 'edit') {
+      const it = svc.menu.custom.find((c) => c.id === ds.id);
+      if (it) this.draft = { id: it.id, name: it.name, named: true, meats: { ...it.meats }, cheese: it.cheese, veg: [...it.veg], grille: it.grille, price: svc.priceOf(it, 6) };
+    } else if (ds.m === 'del') this.menuNote = svc.removeSub(ds.id);
+    else if (ds.m === 'base') this.menuNote = svc.toggleBase(ds.id);
+    else if (ds.m === 'cancel') this.draft = null;
+    else if (!d) return;
+    else if (ds.m === 'meat') {
+      const total = Object.values(d.meats).reduce((n, q) => n + q, 0), n = (d.meats[ds.id] || 0) + Number(ds.d);
+      if (n <= 0) delete d.meats[ds.id];
+      else if (n <= 8 && (Number(ds.d) < 0 || total < 12)) d.meats[ds.id] = n;
+    } else if (ds.m === 'cheese') d.cheese = ds.id || null;
+    else if (ds.m === 'veg') {
+      const i = d.veg.indexOf(ds.id);
+      if (i >= 0) d.veg.splice(i, 1);
+      else if (d.veg.length < 6) d.veg.push(ds.id);
+      else this.menuNote = 'Six légumes au plus dans la recette.';
+    } else if (ds.m === 'grille') d.grille = ds.id === '1';
+    else if (ds.m === 'price') d.price = Math.max(1, Math.min(30, (d.price ?? this.fairPrice(d)) + Number(ds.d)));
+    else if (ds.m === 'save') {
+      this.menuNote = svc.saveSub({ ...d, name: this.draftName(d), fair: this.fairPrice(d), price: d.price ?? this.fairPrice(d) });
+      if (!this.menuNote) { this.game.msg(`« ${this.draftName(d)} » est au menu.`); this.draft = null; }
+    }
+    this.render();
+  }
+  renderMenu() {
+    const svc = this.game.service, d = this.draft, cat = this.game.CATALOG;
+    const note = this.menuNote ? `<p class="balance ko">${this.menuNote}</p>` : '';
+    if (!d) {
+      const off = new Set(svc.menu.off), full = svc.menu.custom.length >= MAX_CREATIONS;
+      let html = '<p class="aide">Les sous-marins que tes clients peuvent commander. Crée les tiens avec les ingrédients du comptoir.</p>';
+      html += `<button type="button" class="mgros" data-m="new"${full ? ' disabled' : ''}>+ Créer un sous-marin</button>${full ? `<p class="aide">Tu as tes ${MAX_CREATIONS} créations. Supprimes-en une pour en créer une autre.</p>` : ''}${note}`;
+      html += '<h3>Tes créations</h3><table>';
+      for (const it of svc.menu.custom)
+        html += `<tr><td><b>${it.name}</b><br><small>${it.desc}${it.grille ? ' · grillé' : ''}</small></td><td>${prix(svc.priceOf(it, 6))}</td><td class="mact"><button type="button" data-m="edit" data-id="${it.id}">Modifier</button><button type="button" data-m="del" data-id="${it.id}">Supprimer</button></td></tr>`;
+      if (!svc.menu.custom.length) html += '<tr><td colspan="3">Aucune pour le moment.</td></tr>';
+      html += '</table><h3>Sous-marins de départ</h3><table>';
+      for (const it of BASE_MENU) {
+        const gone = off.has(it.id);
+        html += `<tr class="${gone ? 'retire' : ''}"><td><b>${it.name}</b><br><small>${it.desc}${gone ? ' · retiré du menu' : ''}</small></td><td>${prix(svc.priceOf(it, 6))}</td><td class="mact"><button type="button" data-m="base" data-id="${it.id}">${gone ? 'Remettre' : 'Retirer'}</button></td></tr>`;
+      }
+      this.accEl.innerHTML = html + '</table>';
+      return;
+    }
+    const fair = this.fairPrice(d), price = d.price ?? fair, cost = this.costOf({ id: '', meats: d.meats, veg: d.veg });
+    const chip = (m, id, label, on) => `<button type="button" data-m="${m}" data-id="${id}" class="${on ? 'on' : ''}">${label}</button>`;
+    let html = `<h3>${d.id ? 'Modifier ton sous-marin' : 'Nouveau sous-marin'}</h3>`;
+    html += `<label class="mnom">Nom <input id="m-name" type="text" maxlength="24" autocomplete="off" value="${this.draftName(d).replace(/"/g, '')}"></label>`;
+    html += '<h3>Viandes <small>morceaux pour un 6 pouces ; le 12 pouces en a le double</small></h3><div class="mgrid">';
+    for (const f of this.byCat('viande')) {
+      const n = d.meats[f.id] || 0;
+      html += `<div class="${n ? 'on' : ''}"><span>${f.name}</span><span class="qte"><button type="button" data-m="meat" data-id="${f.id}" data-d="-1" aria-label="Moins">−</button><b>${n}</b><button type="button" data-m="meat" data-id="${f.id}" data-d="1" aria-label="Plus">+</button></span></div>`;
+    }
+    html += '</div><h3>Fromage</h3><div class="mchips">' + chip('cheese', '', 'Au choix du client', !d.cheese);
+    for (const f of this.byCat('fromage')) html += chip('cheese', f.id, f.name, d.cheese === f.id);
+    html += '</div><h3>Légumes de la recette <small>le client ajoute ensuite les siens</small></h3><div class="mchips">';
+    for (const id of Object.keys(VEG_PORTION)) html += chip('veg', id, cat[id].name, d.veg.includes(id));
+    html += '</div><h3>Cuisson</h3><div class="mchips">' + chip('grille', '0', 'Froid d’habitude', !d.grille) + chip('grille', '1', 'Grillé d’habitude', d.grille) + '</div>';
+    html += `<h3>Prix du 6 pouces</h3><div class="mprix"><span class="qte"><button type="button" data-m="price" data-d="-0.25" aria-label="Moins cher">−</button><b>${prix(price)}</b><button type="button" data-m="price" data-d="0.25" aria-label="Plus cher">+</button></span>` +
+      `<span>Ingrédients : ${prix(cost)} · prix conseillé : ${prix(fair)} · marge : <b class="${price - cost < 0 ? 'neg' : 'pos'}">${prix(price - cost)}</b></span></div>`;
+    html += `${note}<div class="mfin"><button type="button" class="mgros" data-m="save">${d.id ? 'Enregistrer' : 'Mettre au menu'}</button><button type="button" data-m="cancel">Annuler</button></div>`;
     this.accEl.innerHTML = html;
   }
 
@@ -205,6 +301,7 @@ export class Tablet {
     document.getElementById('tab-forecast').innerHTML = this.forecastText();
     if (this.tab === 'acc') { this.renderAccounts(); return; }
     if (this.tab === 'prix') { this.renderPrices(); return; }
+    if (this.tab === 'menu') { this.renderMenu(); return; }
     if (this.tab === 'equipe') { this.renderStaff(); return; }
     let html = '';
     for (const [cat, title] of GROUPS) {

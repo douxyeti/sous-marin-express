@@ -1,8 +1,17 @@
 {
-  "version": 50,
+  "version": 51,
   "date": "2026-11-30",
-  "notes": "iPhone : la page ne peut plus grossir par double toucher ou pincement.",
+  "notes": "Nouvel onglet Menu dans la tablette : crée tes propres sous-marins.",
   "history": [
+    {
+      "v": 51,
+      "items": [
+        "Tablette, nouvel onglet « Menu » : crée tes propres sous-marins. Tu choisis le nom, les viandes, le fromage, les légumes, la cuisson et le prix.",
+        "Les clients les commandent, les employés savent les faire, et ils sont affichés sur le tableau au mur.",
+        "Tu peux modifier ou supprimer tes créations (8 au plus), et retirer ou remettre un sous-marin de départ.",
+        "La mozzarella s’ajoute aux fromages que les clients demandent."
+      ]
+    },
     {
       "v": 50,
       "items": [

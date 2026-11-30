@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { showBinLevel } from './food.js';
 import { refreshMenuPrices } from './textures.js';
 import { CONDIMENTS, SIDES, BOL, SALAD_EXTRA, SALAD_LETTUCE, SALAD_CHANCE, COOKIES, TRIO_PRICE, TRIO_CHANCE, ONLY_CHANCE, DOUBLE_CHANCE } from './data.js';
-import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, prix } from './data.js';
+import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, MAX_CREATIONS, prix } from './data.js';
+// Le menu de départ. MENU, lui, est le menu du moment : sans les sous-marins retirés, avec les créations du patron.
+export const BASE_MENU = [...MENU];
 
 const SAVE_KEY = 'sous-marin-express.v1';
 // Achalandage selon le jour : calme en début de semaine, fort le vendredi et le samedi.
@@ -24,7 +26,7 @@ const SEATS = [[-3.1, 2.3], [-0.9, 3.15], [1.2, 2.3]].flatMap(([tx, tz]) => [-1,
 const EAT_SECONDS = 40;
 const HERE_CHANCE = 0.5; // un client sur deux mange sur place
 export const SLOT_COLORS = ['#d2412f', '#2f6fb5', '#2f7a3f'];
-const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone' };
+const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone', Mozzarella: 'mozzarella' };
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 // ---------- personnage ----------
@@ -88,10 +90,13 @@ function makeOrder(day, svc, forced, plain) {
   const item = forced || pickOne(MENU);
   const size = Math.random() < 0.7 ? 6 : 12, k = size / 6;
   const bread = pickOne(BREADS);
-  const cheeseName = Math.random() < 0.85 ? pickOne(FROMAGES) : null;
+  // une création du patron peut imposer son fromage ; sinon le client choisit (ou n'en prend pas)
+  const cheeseId = item.cheese || (Math.random() < 0.85 ? CHEESE_ID[pickOne(FROMAGES)] : null);
   const toasted = Math.random() < (item.grille ? 0.9 : 0.35);
-  const vegIds = Object.keys(VEG_PORTION).sort(() => Math.random() - 0.5);
-  const nVeg = item.id === 'jardinier' ? 5 : Math.min(5, 2 + Math.floor(Math.random() * 2) + (day > 2 ? 1 : 0));
+  // les légumes de la recette d'abord, puis ceux que le client ajoute
+  const own = (item.veg || []).filter((id) => id in VEG_PORTION);
+  const vegIds = [...own, ...Object.keys(VEG_PORTION).filter((id) => !own.includes(id)).sort(() => Math.random() - 0.5)];
+  const nVeg = Math.max(own.length, item.id === 'jardinier' ? 5 : Math.min(5, 2 + Math.floor(Math.random() * 2) + (day > 2 ? 1 : 0)));
   const sauces = [...SAUCES].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.15 ? 0 : Math.random() < 0.8 ? 1 : 2);
   // une fois sur trois, un assaisonnement en plus (sel, poivre, origan ou parmesan)
   if (Math.random() < 0.35) sauces.push(pickOne(CONDIMENTS));
@@ -101,8 +106,8 @@ function makeOrder(day, svc, forced, plain) {
   const rs = Math.random(), trio = !plain && rs < TRIO_CHANCE;
   const sides = plain ? [] : trio ? [SIDES[1], SIDES[2]] : rs < 0.55 ? [...SIDES].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 3)).map(withFlavor) : [];
   const needs = {};
-  for (const [id, n] of Object.entries(RECIPES[item.id])) needs[id] = n * k;
-  if (cheeseName) needs[CHEESE_ID[cheeseName]] = CHEESE_PORTION * k;
+  for (const [id, n] of Object.entries(RECIPES[item.id] || item.meats || {})) needs[id] = n * k;
+  if (cheeseId) needs[cheeseId] = CHEESE_PORTION * k;
   for (const id of vegIds.slice(0, nVeg)) needs[id] = VEG_PORTION[id] * k;
   if (salad) {
     // salade : un bol, portions du 6 pouces, pas de four, et de la laitue quoi qu'il arrive
@@ -176,6 +181,9 @@ export class Service {
     this.best = save.best || 0;
     this.prices = { ...(save.prices || {}) }; // prix de vente du 6 pouces, par sous-marin
     this.sales = save.sales || {}; // ventes et refus depuis le dernier changement de prix
+    // le menu du patron : ses créations, et les sous-marins de départ qu'il a retirés
+    this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1 };
+    this.applyMenu();
     this.savedCrates = save.crates || [];
     this.savedPrep = save.prep || null; // planche et bacs préparés // caisses livrées mais pas encore vidées
     // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
@@ -214,7 +222,7 @@ export class Service {
     m.needsUpdate = true;
     this.posShown = '';
     this.drawPos();
-    if (Object.keys(this.prices).length) this.refreshMenus();
+    this.refreshMenus();
   }
 
   load() {
@@ -222,7 +230,7 @@ export class Service {
   }
   // Tout ce qui est gardé d'une visite à l'autre.
   payload() {
-    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
       // la journée en cours : les clients présents ne sont pas comptés, ils reviendront après un redémarrage
       prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, open: this.open } : this.savedProg || null,
       wip: this.wip() };
@@ -322,6 +330,62 @@ export class Service {
     this.sales[id] = { v: 0, r: 0 }; // on recompte ventes et refus à partir de ce nouveau prix
     this.refreshMenus();
     this.save();
+  }
+  // ----- le menu, composé par le patron -----
+  // Reconstruit le menu du moment à partir du menu de départ, des retraits et des créations.
+  applyMenu() {
+    const off = new Set(this.menu.off);
+    MENU.length = 0;
+    for (const m of BASE_MENU) if (!off.has(m.id)) MENU.push(m);
+    for (const c of this.menu.custom) { RECIPES[c.id] = c.meats; MENU.push(c); }
+  }
+  // Crée ou modifie une création. `d` : { id, name, meats, cheese, veg, grille, price, fair }. Renvoie un message d'erreur, ou rien.
+  saveSub(d) {
+    const name = String(d.name || '').replace(/[<>&"]/g, '').trim().slice(0, 24);
+    const meats = Object.fromEntries(Object.entries(d.meats || {}).filter(([id, n]) => n > 0 && this.names[id]));
+    const veg = (d.veg || []).filter((id) => id in VEG_PORTION);
+    if (!name) return 'Donne un nom à ton sous-marin.';
+    if (!Object.keys(meats).length && !veg.length) return 'Choisis au moins une viande ou un légume.';
+    if (MENU.some((m) => m.id !== d.id && m.name.toLowerCase() === name.toLowerCase())) return 'Ce nom est déjà au menu.';
+    let it = this.menu.custom.find((c) => c.id === d.id);
+    if (!it) {
+      if (this.menu.custom.length >= MAX_CREATIONS) return `Pas plus de ${MAX_CREATIONS} créations.`;
+      it = { id: 'perso' + this.menu.next++, custom: true };
+      this.menu.custom.push(it);
+    }
+    const parts = [...Object.keys(meats), ...(d.cheese ? [d.cheese] : []), ...veg].map((id) => this.names[id].toLowerCase());
+    // la description tient sur une ligne du tableau : on arrête la liste à un mot entier
+    let desc = '';
+    for (const p of parts) { if (desc && (desc + ', ' + p).length > 44) { desc += '…'; break; } desc += (desc ? ', ' : '') + p; }
+    // p6 et p12 : le juste prix, celui que les clients trouvent normal. Le prix demandé, lui, est dans this.prices.
+    Object.assign(it, { name, desc: desc[0].toUpperCase() + desc.slice(1), meats, cheese: d.cheese || null, veg, grille: !!d.grille, p6: d.fair, p12: Math.round(d.fair * 1.57 * 100) / 100 });
+    this.prices[it.id] = Math.max(1, Math.min(30, Math.round(d.price * 4) / 4));
+    this.sales[it.id] = { v: 0, r: 0 };
+    this.applyMenu();
+    this.refreshMenus();
+    this.save();
+    return '';
+  }
+  removeSub(id) {
+    if (MENU.length <= 1) return 'Il doit rester au moins un sous-marin au menu.';
+    this.menu.custom = this.menu.custom.filter((c) => c.id !== id);
+    delete this.prices[id];
+    delete this.sales[id];
+    this.applyMenu();
+    this.refreshMenus();
+    this.save();
+    return '';
+  }
+  // Retire du menu un sous-marin de départ, ou le remet.
+  toggleBase(id) {
+    const i = this.menu.off.indexOf(id);
+    if (i >= 0) this.menu.off.splice(i, 1);
+    else if (MENU.length <= 1) return 'Il doit rester au moins un sous-marin au menu.';
+    else this.menu.off.push(id);
+    this.applyMenu();
+    this.refreshMenus();
+    this.save();
+    return '';
   }
   refreshMenus() {
     refreshMenuPrices(this.game.T, MENU.map((m) => ({ ...m, p6: this.priceOf(m, 6), p12: this.priceOf(m, 12) })));
