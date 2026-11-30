@@ -1,8 +1,18 @@
 {
-  "version": 35,
+  "version": 36,
   "date": "2026-11-29",
-  "notes": "Couteau sur un pain de 12 pouces : le jeu te demande de le couper en deux ou de l’ouvrir.",
+  "notes": "Image moins grossie sur téléphone. Croustilles et biscuits à côté de la caisse. Bouton « Recommencer la journée ».",
   "history": [
+    {
+      "v": 36,
+      "items": [
+        "Sur téléphone et tablette, l’image est moins grossie : on voit plus large.",
+        "Croustilles et biscuits sont maintenant à côté de la caisse.",
+        "Écran de pause : bouton « Recommencer la journée ». Stock, caisse et comptes reviennent comme au matin.",
+        "L’image ne se dégrade plus toute seule sur téléphone et tablette.",
+        "Le menu de choix et de réglage de la manette est retiré."
+      ]
+    },
     {
       "v": 35,
       "items": [

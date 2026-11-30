@@ -184,8 +184,28 @@ export class Service {
   load() {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
   }
+  // Tout ce qui est gardé d'une visite à l'autre.
+  payload() {
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff };
+  }
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff })); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.payload())); } catch { /* stockage indisponible */ }
+  }
+  // ----- recommencer la journée -----
+  // Une photo de la sauvegarde est prise au matin de chaque jour (une seule fois par jour, même si le jeu redémarre).
+  morning() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY + '.matin')); } catch { return null; }
+  }
+  canRestartDay() {
+    return this.morning()?.day === this.day;
+  }
+  // Remet la sauvegarde comme au matin ; le jeu doit ensuite être rechargé.
+  restartDay() {
+    const snap = this.morning();
+    if (!snap || snap.day !== this.day) return false;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(snap)); } catch { return false; }
+    this.save = () => {}; // plus aucune écriture avant le rechargement
+    return true;
   }
 
   // ----- comptabilité -----
@@ -268,6 +288,7 @@ export class Service {
   }
 
   startDay() {
+    if (this.morning()?.day !== this.day) { try { localStorage.setItem(SAVE_KEY + '.matin', JSON.stringify(this.payload())); } catch { /* stockage indisponible */ } }
     this.total = this.forecast(this.day);
     this.spawned = 0;
     this.results = [];

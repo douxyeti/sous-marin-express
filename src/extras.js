@@ -167,7 +167,7 @@ export class Extras {
     const cookieMat = std({ vertexColors: true, roughness: 0.88 });
     const cookieA = cookieGeo(7, '#c9975a', '#9c6628', '#33200f');
     const cookieB = cookieGeo(8, '#5a3520', '#3a2012', '#f3e8d4');
-    this.defs.biscuits = station(SIDES[0], -3.24, -0.74, (g) => {
+    this.defs.biscuits = station(SIDES[0], 3.02, -1.2, (g) => {
       mesh(new THREE.BoxGeometry(0.3, 0.012, 0.27), M.gunmetal, 0, 0.018, 0, g);
       mesh(new THREE.BoxGeometry(0.285, 0.002, 0.255), std({ color: 0xe9dcc0, roughness: 0.95 }), 0, 0.0255, 0, g);
       const r = rng(7), o = new THREE.Object3D();
@@ -191,7 +191,7 @@ export class Extras {
     const bagGeo = bagGeometry();
     const FLAVORS = [['Nature', '#e2a81c', '#b9780f'], ['BBQ', '#a3261a', '#6a130d'], ['Sel et vinaigre', '#2a66ad', '#173f73'], ['Crème sure', '#2c8452', '#17502f']];
     const bagMats = FLAVORS.map(([name, c1, c2], i) => std({ map: bagTex(name, c1, c2, 40 + i), roughness: 0.32, metalness: 0.15 }));
-    this.defs.chips = station(SIDES[1], -2.86, -0.74, (g) => {
+    this.defs.chips = station(SIDES[1], 3.4, -1.2, (g) => {
       // présentoir en fil : fond, rebord avant bas, dossier
       mesh(new THREE.BoxGeometry(0.3, 0.012, 0.24), M.blackMetal, 0, 0.018, 0, g);
       mesh(new THREE.BoxGeometry(0.3, 0.035, 0.008), M.blackMetal, 0, 0.04, -0.116, g);

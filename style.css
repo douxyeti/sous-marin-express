@@ -582,3 +582,6 @@ h1 span { color: var(--tomato); font-style: italic; }
 @keyframes touchwave { from { scale: .4; opacity: 1; } to { scale: 2.4; opacity: 0; } }
 /* le rond de la manette tactile (pouce gauche) reste invisible : on marche pareil, rien ne s affiche */
 #stick, #knob { opacity: 0 !important; }
+#redobtn { display: block; width: 100%; margin: 8px 0 0; padding: 11px; border: 1px solid rgba(243, 234, 216, .35); border-radius: 12px; background: transparent; color: var(--cream); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+#redobtn[hidden] { display: none; }
+#redobtn.arme { background: #b3321f; border-color: #b3321f; color: #fff; }

@@ -21,7 +21,6 @@ import { BinLabels } from './labels.js';
 import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
 import { Staff } from './staff.js';
-import { Pad } from './gamepad.js';
 import { initTouchMarks } from './touchmark.js';
 import { Prep } from './prep.js';
 import { Bakery } from './bakery.js';
@@ -38,7 +37,7 @@ const lite = params.has('leger') ? params.get('leger') !== '0' : /Android/i.test
 const quality = {
   lite,
   shadow: lite || coarse ? 1024 : 2048,
-  pixelRatio: lite ? Math.min(1, 720 / (window.innerHeight || 720)) : Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2),
+  pixelRatio: lite ? Math.min(1, 720 / (window.innerHeight || 720)) : Math.min(window.devicePixelRatio || 1, 2),
   // occlusion ambiante : ombres de contact réalistes, réservée aux écrans d'ordinateur
   ao: params.has('ao') ? params.get('ao') !== '0' : !coarse && !lite,
 };
@@ -137,8 +136,8 @@ async function boot() {
     const small = coarse || Math.min(w, h) < 520;
     quality.small = small;
     document.body.classList.toggle('small-screen', small);
-    const maxH = (2 * Math.atan(Math.tan(((small ? 66 : 96) * Math.PI) / 360) / (w / h)) * 180) / Math.PI;
-    camera.fov = w < h ? (small ? 62 : 84) : Math.min(68, maxH);
+    const maxH = (2 * Math.atan(Math.tan(((small ? 82 : 96) * Math.PI) / 360) / (w / h)) * 180) / Math.PI;
+    camera.fov = w < h ? (small ? 73 : 84) : Math.min(68, maxH);
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
@@ -251,6 +250,19 @@ async function boot() {
   const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const wantFull = () => { try { return localStorage.getItem('sous-marin-express.plein') === '1'; } catch { return false; } };
   const goFull = () => { try { const p = fsRequest?.call(root); p?.catch?.(() => {}); } catch { /* refusé par le navigateur */ } };
+  // Recommencer la journée : tout revient comme au matin (stock, caisse, comptes, livraisons). Deux touchers pour confirmer.
+  const redoBtn = $('redobtn');
+  let redoArmed = 0;
+  const showRedo = () => {
+    redoBtn.hidden = !game.service?.canRestartDay();
+    redoBtn.textContent = redoArmed ? 'Confirmer : tout remettre comme ce matin' : `Recommencer la journée (jour ${game.service?.day ?? ''})`;
+    redoBtn.classList.toggle('arme', !!redoArmed);
+  };
+  redoBtn.addEventListener('click', () => {
+    if (!redoArmed) { redoArmed = setTimeout(() => { redoArmed = 0; showRedo(); }, 5000); showRedo(); return; }
+    clearTimeout(redoArmed);
+    if (game.service.restartDay()) location.reload();
+  });
   const fullBtn = $('fullbtn');
   const showFull = () => {
     fullBtn.hidden = !fsRequest || standalone;
@@ -286,11 +298,13 @@ async function boot() {
     player.enabled = false;
     player.keys.clear();
     play.textContent = 'Reprendre';
+    showRedo();
     start.classList.remove('gone');
   };
   play.addEventListener('click', enter);
   $('pause').addEventListener('click', () => { if (player.enabled) pause(); });
   play.textContent = game.service.day > 1 ? `Commencer le jour ${game.service.day}` : 'Entrer dans le resto';
+  showRedo();
   // fin de journée : bilan sur l'écran de pause
   game.onDayEnd = (s) => {
     summaryEl.innerHTML =
@@ -316,7 +330,6 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && player.enabled && !player.locked) pause();
   });
-  game.pad = new Pad(game, { enter, pause });
   $('loading').hidden = true;
   play.hidden = false;
 
@@ -324,13 +337,22 @@ async function boot() {
   const clock = new THREE.Clock();
   let frames = 0;
   // Garde-fou de fluidité : si l'image rame, on allège tout seul, cran par cran, jusqu'à ce que ça roule.
-  const perf = { t: 0, n: 0, scale: 1, level: 0 };
+  const perf = { t: 0, n: 0, scale: 1, level: 0, low: 0, high: 0, warm: 0 };
+  const floor = quality.lite ? 0.5 : 0.85; // téléphone, tablette, ordinateur : l'image ne descend jamais sous 85 %
+  const sharpen = () => {
+    if (perf.scale >= 1) return;
+    perf.scale = Math.min(1, perf.scale / 0.85);
+    renderer.setPixelRatio(quality.pixelRatio * perf.scale);
+    composer?.setPixelRatio(quality.pixelRatio * perf.scale);
+    resize();
+  };
   const lighten = (fps) => {
-    if (perf.scale > 0.5) {
-      perf.scale = Math.max(0.5, perf.scale * 0.75);
+    if (perf.scale > floor) {
+      perf.scale = Math.max(floor, perf.scale * 0.85);
       renderer.setPixelRatio(quality.pixelRatio * perf.scale);
       composer?.setPixelRatio(quality.pixelRatio * perf.scale);
-    } else if (perf.level === 0) {
+    } else if (!quality.lite) return; // hors boîtier télé : on garde ombres et effets
+    else if (perf.level === 0) {
       perf.level = 1; // plus d'effet d'occlusion
       composer = null;
     } else if (perf.level === 1) {
@@ -346,16 +368,20 @@ async function boot() {
     const raw = clock.getDelta();
     // jusqu'à 10 images par seconde, le jeu garde sa vraie vitesse (avant : il ralentissait sous 20)
     const dt = Math.min(raw, 0.1);
-    if (raw < 0.5) {
+    // on ne mesure qu'en plein jeu, après 6 secondes (le chargement et les menus faussent la mesure)
+    if (!player.enabled || document.hidden) perf.t = perf.n = perf.warm = perf.low = perf.high = 0;
+    else if (raw < 0.5 && (perf.warm += raw) > 6) {
       perf.t += raw;
       perf.n++;
       if (perf.t >= 2.5) {
         const fps = perf.n / perf.t;
         perf.t = perf.n = 0;
-        if (fps < 24 && !document.hidden) lighten(fps);
+        perf.low = fps < 20 ? perf.low + 1 : 0;
+        perf.high = fps > 48 ? perf.high + 1 : 0;
+        if (perf.low >= 2) { perf.low = 0; lighten(fps); }
+        else if (perf.high >= 4) { perf.high = 0; sharpen(); }
       }
     }
-    game.pad.update(dt);
     player.update(dt);
     hands.update();
     props.update(dt);
