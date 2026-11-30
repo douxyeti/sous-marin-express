@@ -121,6 +121,8 @@ export class Hands {
       if (t?.customer) {
         const c = t.customer, svc = g.service;
         if (!svc.canGive(c)) return { text: 'Pas encore', run: () => g.msg('Remets les accompagnements quand le client est à la caisse.') };
+        const sorte = svc.otherFlavor(c, it);
+        if (sorte) return { text: 'Pas la bonne sorte', run: () => g.msg(`Ce client veut : ${sorte.name.toLowerCase()}.`) };
         if (!svc.wantsSide(c, it)) return { text: 'Pas commandé', run: () => g.msg(`Ce client n’a pas commandé : ${it.name.toLowerCase()}.`) };
         return { text: `Remettre : ${it.name}`, run: () => { svc.giveSide(c, it); this.setItem(null); } };
       }
@@ -237,7 +239,8 @@ export class Hands {
       return { text: `Prendre un bol à salade (reste ${n})`, run: () => { g.inv.add('x_bols', -1); g.makeBowl(); g.msg('Bol posé sur la planche. Mets la laitue, puis le reste.'); } };
     }
     if (t.tag?.type === 'extra') {
-      const def = g.extras.defOf(t.tag.side.id), n = g.inv.get(def.id);
+      const base = g.extras.defOf(t.tag.side.id), fl = t.tag.flavor, n = g.inv.get(base.id);
+      const def = fl ? { ...base, flavor: fl.id, name: fl.name, geo: fl.geo } : base; // biscuits : la sorte du coin touché
       if (n <= 0) return { text: `Plus de ${def.plural.toLowerCase()}`, run: () => g.msg(`Rupture : plus de ${def.plural.toLowerCase()}. Commande-en sur la tablette.`) };
       return { text: `Prendre : ${def.name} (reste ${n})`, run: () => { g.inv.add(def.id, -1); this.setItem(def, 1); } };
     }

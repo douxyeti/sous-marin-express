@@ -198,7 +198,8 @@ export class Staff {
     else if (step.what === 'emballer') job.sandwich.wrap();
     else if (step.what === 'servir') {
       // il attend que le client soit rendu à la caisse
-      if (c.readyAt == null || g.service.clock - c.readyAt < 2.5) return false;
+      // (commande double : le premier sous-marin se remet au comptoir, sans attendre)
+      if (!c.queue?.length && (c.readyAt == null || g.service.clock - c.readyAt < 2.5)) return false;
       if (g.service.canServe(c)) g.service.serve(c, job.sandwich);
       c.worker = null;
       e.job = null;

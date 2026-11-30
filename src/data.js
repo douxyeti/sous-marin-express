@@ -28,7 +28,7 @@ export const BIN_LAYOUT = {
     ['bacon', 'rosbif', 'thon', 'cheddar', 'suisse', 'provolone', 'mozzarella'],
   ],
   froid2: [
-    ['laitue', 'tomates', 'concombres', 'oignons', 'poivrons', 'poivronsr', 'olives', 'radis'],
+    ['laitue', 'tomates', 'concombres', 'oignons', 'poivrons', 'poivronsr', 'olives', 'olivesv'],
     ['cornichons', 'jalapenos', 'epinards', 'bananes', 'carottes', 'champignons', 'avocat', 'mais'],
   ],
 };
@@ -69,7 +69,7 @@ export const RECIPES = {
 export const CHEESE_PORTION = 2;
 export const VEG_PORTION = {
   laitue: 3, tomates: 3, concombres: 3, oignons: 3, poivrons: 3, olives: 4, cornichons: 3, jalapenos: 3,
-  epinards: 3, bananes: 3, carottes: 2, champignons: 3, avocat: 2, mais: 2, poivronsr: 3, radis: 3,
+  epinards: 3, bananes: 3, carottes: 2, champignons: 3, avocat: 2, mais: 2, poivronsr: 3, olivesv: 4,
 };
 export const SAUCE_MIN = 10; // gouttes minimum pour un 6 pouces
 
@@ -87,6 +87,18 @@ export const SIDES = [
   { id: 'x_chips', key: 'chips', name: 'Croustilles', plural: 'Croustilles', price: 1.79, caseSize: 12, casePrice: 6, start: 12 },
   { id: 'x_verres', key: 'verres', name: 'Verre de boisson', plural: 'Verres à boisson', price: 2.29, caseSize: 25, casePrice: 2.5, start: 25 },
 ];
+
+// Les sortes de biscuits : un seul stock, mais le client nomme la sienne.
+export const COOKIES = [
+  { id: 'pepites', name: 'Biscuit aux pépites de chocolat', dough: '#c9975a', edge: '#9c6628', chip: '#33200f' },
+  { id: 'double', name: 'Biscuit double chocolat', dough: '#5a3520', edge: '#3a2012', chip: '#1e0f08' },
+  { id: 'bonbons', name: 'Biscuit aux bonbons colorés', dough: '#d2a765', edge: '#a8763a', chip: ['#d8232a', '#f2c81e', '#2a7fd0', '#3aa84a', '#f07a1c', '#6b3a1e'] },
+  { id: 'blanc', name: 'Biscuit chocolat blanc et macadam', dough: '#e0bd84', edge: '#b98a48', chip: '#f6efdf' },
+];
+export const TRIO_PRICE = 3.49; // croustilles + boisson avec un sous-marin, au lieu de 4,08 $
+export const TRIO_CHANCE = 0.25; // un client sur quatre prend le trio
+export const ONLY_CHANCE = 1 / 6; // un client sur six vient pour un seul article
+export const DOUBLE_CHANCE = 1 / 6; // un client sur six commande deux sous-marins
 
 export const prix =(n) => n.toFixed(2).replace('.', ',') + ' $';
 

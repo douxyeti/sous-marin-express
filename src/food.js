@@ -325,8 +325,8 @@ function defs() {
   add('oignons', 'Oignons rouges', 'legume', hoop(0.021, 0.0172, 0.004, '#8d3f7c', '#f3e6f0'), vc({ roughness: 0.38 }), 0.02, 0.003, 36, { color: 0x7d3a70 });
   add('poivrons', 'Poivrons verts', 'legume', strip(0.046, 0.0045, 0.007, 0.026, '#2c7a22', '#86c452'), vc({ roughness: 0.3 }), 0.02, 0.004, 34, { color: 0x3f8a2e });
   add('poivronsr', 'Poivrons rouges', 'legume', strip(0.046, 0.0045, 0.007, 0.026, '#bd1f18', '#ea6a52'), vc({ roughness: 0.3 }), 0.02, 0.004, 34, { color: 0xc8281e });
-  add('radis', 'Radis', 'legume', slice(0.015, 0.003, 22, 0.0004), sl({ base: '#f8f4f1', rim: '#d2345a', rimW: 0.13, rays: 'rgba(210,200,200,.5)', seed: 22, rough: 0.38, grain: 5 }), 0.015, 0.003, 44, { fan: true, color: 0xd2345a });
   add('olives', 'Olives noires', 'legume', hoop(0.0085, 0.0036, 0.005, '#17110f', '#3d2b2c'), vc({ roughness: 0.22 }), 0.01, 0.005, 60, { color: 0x1b1418 });
+  add('olivesv', 'Olives vertes', 'legume', hoop(0.0085, 0.0036, 0.005, '#7c8a22', '#c23a26'), vc({ roughness: 0.24 }), 0.01, 0.005, 60, { color: 0x7c8a22 });
   add('cornichons', 'Cornichons', 'legume', slice(0.014, 0.003, 17, 0.0004), sl({ base: '#aebd58', rim: '#4f6a1e', rimW: 0.13, pips: 8, pipsBg: 'rgba(150,170,70,.6)', seed: 17, rough: 0.32, grain: 6 }), 0.014, 0.003, 46, { fan: true, color: 0x6f8a2a });
   add('jalapenos', 'Jalapeños', 'legume', hoop(0.011, 0.0066, 0.004, '#2c7520', '#a4d474'), vc({ roughness: 0.32 }), 0.012, 0.004, 46, { color: 0x4f9a2e });
   add('epinards', 'Épinards', 'legume', leaf(), vc({ roughness: 0.55, side: THREE.DoubleSide }), 0.026, 0.0014, 30, { color: 0x2f6a2a });

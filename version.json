@@ -1,8 +1,18 @@
 {
-  "version": 44,
+  "version": 45,
   "date": "2026-11-30",
-  "notes": "Tu assignes toi-même les tâches de chaque employé.",
+  "notes": "Olives vertes, quatre sortes de biscuits, article seul, trio et commandes de deux sous-marins.",
   "history": [
+    {
+      "v": 45,
+      "items": [
+        "Nouveau bac : olives vertes (à la place des radis).",
+        "Quatre sortes de biscuits sur le plateau : pépites de chocolat, double chocolat, bonbons colorés, chocolat blanc et macadam. Le client nomme la sienne : prends-la dans le bon coin.",
+        "Un client peut venir pour un seul article : un biscuit, des croustilles ou un breuvage. Il va droit à la caisse.",
+        "Trio : sous-marin, croustilles et breuvage, 3,49 $ de plus au lieu de 4,08 $.",
+        "Commande double : certains clients veulent deux sous-marins. Le billet passe au deuxième quand le premier est remis."
+      ]
+    },
     {
       "v": 44,
       "items": [

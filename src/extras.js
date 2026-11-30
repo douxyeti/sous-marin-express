@@ -1,6 +1,6 @@
 // Assaisonnements (sel, poivre, origan, parmesan) et accompagnements (biscuits, croustilles, verres).
 import * as THREE from 'three';
-import { CONDIMENTS, SIDES, BOWLS } from './data.js';
+import { CONDIMENTS, SIDES, BOWLS, COOKIES } from './data.js';
 import { COUNTER_TOP } from './world.js';
 import { rng } from './textures.js';
 
@@ -11,8 +11,10 @@ const _col = new THREE.Color();
 function cookieGeo(seed, dough, edge, chip) {
   const r = rng(seed), R = 0.038;
   const g = new THREE.SphereGeometry(R, 44, 20), p = g.attributes.position, col = new Float32Array(p.count * 3);
-  const chips = Array.from({ length: 17 }, () => { const a = r() * 6.28, d = Math.sqrt(r()) * R * 0.8; return [Math.cos(a) * d, Math.sin(a) * d, 0.0028 + r() * 0.0018]; });
-  const cDough = new THREE.Color(dough), cEdge = new THREE.Color(edge), cChip = new THREE.Color(chip);
+  const chips = Array.from({ length: 17 }, () => { const a = r() * 6.28, d = Math.sqrt(r()) * R * 0.8; return [Math.cos(a) * d, Math.sin(a) * d, 0.0028 + r() * 0.0018, Math.floor(r() * 97)]; });
+  // `chip` : une couleur, ou plusieurs (bonbons colorés, plus gros et plus bombés)
+  const cDough = new THREE.Color(dough), cEdge = new THREE.Color(edge), many = Array.isArray(chip), cChips = (many ? chip : [chip]).map((c) => new THREE.Color(c));
+  if (many) for (const c of chips) c[2] *= 1.35;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const wob = 1 + Math.sin(Math.atan2(z, x) * 5 + seed) * 0.035 + (r() - 0.5) * 0.03;
@@ -21,9 +23,9 @@ function cookieGeo(seed, dough, edge, chip) {
     // dessus bombé et craquelé, dessous plat
     y = y > 0 ? y * 0.26 + Math.sin(x * 260 + seed) * Math.cos(z * 240) * 0.0009 * (1 - d) + 0.004 : Math.max(y * 0.12, -0.0015) + 0.004;
     _col.copy(cDough).lerp(cEdge, Math.min(1, d * d * 1.1)).multiplyScalar(0.92 + r() * 0.14);
-    if (y > 0.004) for (const [cx, cz, s] of chips) {
+    if (y > 0.004) for (const [cx, cz, s, ci] of chips) {
       const k = Math.hypot(x - cx, z - cz);
-      if (k < s) { y += (s - k) * 0.55; _col.copy(cChip); }
+      if (k < s) { y += (s - k) * (many ? 0.8 : 0.55); _col.copy(cChips[ci % cChips.length]); }
     }
     p.setXYZ(i, x, y, z);
     col[i * 3] = _col.r; col[i * 3 + 1] = _col.g; col[i * 3 + 2] = _col.b;
@@ -151,41 +153,41 @@ export class Extras {
     });
 
     // ----- postes d'accompagnements : un toucher prend une unité -----
-    const station = (side, x, z, build) => {
+    const station = (side, x, z, build, zones) => {
       const g = new THREE.Group();
       g.position.set(x, CT, z);
       scene.add(g);
       const hand = build(g);
-      physics.tag(physics.staticBox(x, CT + 0.09, z, 0.15, 0.09, 0.14), { type: 'extra', side });
+      // un poste, ou plusieurs zones (une par sorte) : la zone touchée dit quelle sorte on prend
+      if (zones) for (const zn of zones) physics.tag(physics.staticBox(x + zn.x, CT + 0.09, z + zn.z, 0.075, 0.09, 0.07), { type: 'extra', side, flavor: zn.flavor });
+      else physics.tag(physics.staticBox(x, CT + 0.09, z, 0.15, 0.09, 0.14), { type: 'extra', side });
       const def = { ...side, isExtra: true, geo: hand.geo, mat: hand.mat, r: 0.03, t: 0.01 };
       this.stations.push({ side, def, pos: new THREE.Vector3(x, CT + 0.24, z) });
       return def;
     };
     this.defs = {};
 
-    // biscuits : deux sortes, bosselés, dorés au bord, avec leurs pépites, sur papier parchemin
+    // biscuits : quatre sortes, chacune dans son coin du plateau, sur papier parchemin
     const cookieMat = std({ vertexColors: true, roughness: 0.88 });
-    const cookieA = cookieGeo(7, '#c9975a', '#9c6628', '#33200f');
-    const cookieB = cookieGeo(8, '#5a3520', '#3a2012', '#f3e8d4');
+    this.cookies = COOKIES.map((k, i) => ({ ...k, geo: cookieGeo(7 + i, k.dough, k.edge, k.chip), x: (i % 2 ? 1 : -1) * 0.075, z: (i < 2 ? -1 : 1) * 0.0675 }));
     this.defs.biscuits = station(SIDES[0], 3.02, -1.2, (g) => {
       mesh(new THREE.BoxGeometry(0.3, 0.012, 0.27), M.gunmetal, 0, 0.018, 0, g);
       mesh(new THREE.BoxGeometry(0.285, 0.002, 0.255), std({ color: 0xe9dcc0, roughness: 0.95 }), 0, 0.0255, 0, g);
       const r = rng(7), o = new THREE.Object3D();
-      for (const [geo, rows] of [[cookieA, [0, 1]], [cookieB, [2]]]) {
-        const im = new THREE.InstancedMesh(geo, cookieMat, rows.length * 3);
-        let i = 0;
-        for (const row of rows) for (let c = 0; c < 3; c++) {
-          o.position.set(-0.09 + c * 0.09 + (r() - 0.5) * 0.012, 0.0275, -0.082 + row * 0.082 + (r() - 0.5) * 0.01);
-          o.rotation.set(0, r() * 6.28, 0);
-          o.scale.setScalar(0.95 + r() * 0.12);
+      for (const k of this.cookies) {
+        const im = new THREE.InstancedMesh(k.geo, cookieMat, 3);
+        [[-0.034, -0.02], [0.034, -0.02], [0, 0.03]].forEach(([dx, dz], i) => {
+          o.position.set(k.x + dx + (r() - 0.5) * 0.006, 0.0275 + (i === 2 ? 0.008 : 0), k.z + dz + (r() - 0.5) * 0.006);
+          o.rotation.set(i === 2 ? 0.12 : 0, r() * 6.28, 0);
+          o.scale.setScalar(0.86 + r() * 0.06);
           o.updateMatrix();
-          im.setMatrixAt(i++, o.matrix);
-        }
+          im.setMatrixAt(i, o.matrix);
+        });
         im.castShadow = im.receiveShadow = true;
         g.add(im);
       }
-      return { geo: cookieA, mat: cookieMat };
-    });
+      return { geo: this.cookies[0].geo, mat: cookieMat };
+    }, this.cookies.map((k) => ({ x: k.x, z: k.z, flavor: k })));
 
     // croustilles : vrais sachets gonflés, soudés en haut et en bas, imprimés selon la saveur
     const bagGeo = bagGeometry();
