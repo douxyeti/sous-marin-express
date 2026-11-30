@@ -157,6 +157,9 @@ export class Service {
     this.ledger = Array.isArray(save.ledger) && save.ledger.length ? save.ledger : [{ d: this.day, type: 'report', label: save.cash == null ? 'Fonds de départ' : 'Solde reporté', a: this.cash }];
     // stock des bacs : repris de la sauvegarde, sinon le réassort de départ
     for (const def of Object.values(game.CATALOG)) game.inv.stock[def.id] = save.stock?.[def.id] ?? (def.isExtra ? def.start : def.isBread ? 6 : MORNING_STOCK);
+    // redémarrage en pleine journée : les ingrédients sortis mais pas vendus retournent au stock
+    for (const [id, n] of Object.entries(save.wip || {})) if (id in game.inv.stock) game.inv.stock[id] += n;
+    this.savedProg = save.prog || null; // avancement de la journée en cours
     this.savedBakery = save.bakery || null;
     this.savedStaff = save.staff || []; // employés embauchés et leur poste
     for (const b of game.world.bins) if (b.item) showBinLevel(b, game.inv.get(b.item.id));
@@ -194,7 +197,30 @@ export class Service {
   }
   // Tout ce qui est gardé d'une visite à l'autre.
   payload() {
-    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff };
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
+      // la journée en cours : les clients présents ne sont pas comptés, ils reviendront après un redémarrage
+      prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, open: this.open } : this.savedProg || null,
+      wip: this.wip() };
+  }
+  // Ce qui est sorti du stock sans être encore vendu (sous-marins commencés, pains sur le comptoir, poignée en main,
+  // commande servie mais pas encaissée) : rendu au stock si le jeu redémarre, pour que l'inventaire suive les ventes.
+  wip() {
+    const g = this.game, out = {}, bread = {};
+    const add = (id, n) => { if (n) out[id] = (out[id] || 0) + n; };
+    const loaf = (id, size) => { bread[id] = (bread[id] || 0) + (size > 6 ? 1 : 0.5); };
+    const sub = (sum) => {
+      for (const [id, n] of Object.entries(sum.morceaux)) add(id, n);
+      if (sum.pain === 'bol') add('x_bols', 1); else loaf(sum.pain, sum.taille);
+    };
+    for (const s of g.sandwiches || []) if (!s.ent.dead) sub(s.summary());
+    for (const l of g.props?.loaves || []) if (!l.dead) loaf(l.bread.id, l.len > 0.2 ? 12 : 6);
+    if (g.hands?.item) add(g.hands.item.id, g.hands.count);
+    for (const c of this.line) {
+      if (c.state === 'paie' && c.used) sub(c.used);
+      for (const sd of c.order.sides) if (c.given[sd.key]) add(sd.id, c.given[sd.key]);
+    }
+    for (const [id, n] of Object.entries(bread)) add('pain_' + id, Math.floor(n));
+    return out;
   }
   save() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.payload())); } catch { /* stockage indisponible */ }
@@ -296,6 +322,18 @@ export class Service {
   }
 
   startDay() {
+    // le jeu a redémarré en pleine journée : elle continue où elle était
+    const p = this.savedProg;
+    this.savedProg = null;
+    if (p && p.day === this.day) {
+      Object.assign(this, { total: p.total, spawned: p.spawned, results: p.results || [], dayCash: p.dayCash || 0, dayTips: p.dayTips || 0, spent: p.spent || 0 });
+      if (!p.open && p.spawned > 0) this.total = this.spawned; // resto déjà refermé : plus personne n'entre
+      this.spawnIn = 3;
+      this.running = true;
+      this.setOpen(!!p.open);
+      this.game.msg(`La journée continue : ${this.results.length} client${this.results.length > 1 ? 's' : ''} déjà passé${this.results.length > 1 ? 's' : ''} sur ${this.total}.`);
+      return;
+    }
     if (this.morning()?.day !== this.day) { try { localStorage.setItem(SAVE_KEY + '.matin', JSON.stringify(this.payload())); } catch { /* stockage indisponible */ } }
     this.total = this.forecast(this.day);
     this.spawned = 0;
@@ -414,6 +452,8 @@ export class Service {
   update(dt) {
     if (!this.running) return;
     this.clock = (this.clock || 0) + dt;
+    // sauvegarde régulière : l'avancement de la journée est toujours à jour
+    if ((this.autosave = (this.autosave || 0) + dt) > 4) { this.autosave = 0; this.save(); }
     // arrivées
     if (this.open && this.spawned < this.total && this.line.length < 5) {
       this.spawnIn -= dt;
@@ -522,6 +562,7 @@ export class Service {
       res.rupture = true;
     }
     c.result = res;
+    c.used = sandwich.summary(); // ce que contenait la commande, tant qu'elle n'est pas encaissée
     c.state = 'paie';
     c.sandwich = null;
     this.game.sound?.play(res.score >= 60 ? 'servi' : 'decu');
@@ -657,7 +698,7 @@ export class Service {
       const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
       let tip;
       if (c.worker) tip = `${c.worker.def.name} s’en occupe`;
-      else if (!s && o.salad) tip = 'Touche la pile de bols à salade, à côté du papier';
+      else if (!s && o.salad) tip = 'Touche la pile de bols à salade, au bout droit du comptoir';
       else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
       else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';

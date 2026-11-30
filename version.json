@@ -1,8 +1,18 @@
 {
-  "version": 37,
+  "version": 38,
   "date": "2026-11-29",
-  "notes": "Les salades arrivent. Les noms des produits apparaissent en bulle sous le doigt.",
+  "notes": "L’inventaire suit les ventes, même si le jeu redémarre en pleine journée.",
   "history": [
+    {
+      "v": 38,
+      "items": [
+        "Redémarrage en pleine journée : la journée continue où elle était (clients déjà passés, ventes, pourboires).",
+        "Les ingrédients d’un sous-marin commencé, d’une poignée en main ou d’une commande pas encore encaissée retournent au stock.",
+        "Les clients présents au moment du redémarrage reviennent.",
+        "La bulle du nom apparaît au survol seulement : souris passée dessus, ou doigt laissé posé un instant. Un toucher bref sélectionne, sans bulle.",
+        "Les bols à salade sont au bout droit du comptoir."
+      ]
+    },
     {
       "v": 37,
       "items": [

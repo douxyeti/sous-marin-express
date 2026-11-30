@@ -174,6 +174,7 @@ async function boot() {
       const i = game.sandwiches.indexOf(s);
       if (i >= 0) game.sandwiches.splice(i, 1);
       physics.remove(s.ent);
+      game.service?.save();
     },
     // couteau sur un pain : l'ouvrir en deux moitiés prêtes à garnir
     openLoaf(ent) {
@@ -272,9 +273,30 @@ async function boot() {
     bubble.style.transform = `translate(${x}px, ${e.clientY + (up ? -62 : 62)}px) translate(-50%, ${up ? '-100%' : '0'})`;
   };
   const hideBubble = (ms) => { clearTimeout(bubbleOff); bubbleOff = setTimeout(() => bubble.classList.remove('on'), ms); };
-  canvas.addEventListener('pointerdown', (e) => setTimeout(() => showBubble(e), 0));
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' || e.pressure > 0) showBubble(e); });
-  canvas.addEventListener('pointerup', () => hideBubble(900));
+  // Souris : la bulle suit le curseur, sans cliquer. Doigt : on le laisse posé un tiers de seconde ; la bulle apparaît
+  // et ce toucher ne sélectionne rien. Un toucher bref, lui, sélectionne sans afficher de bulle.
+  const hover = { id: null, timer: 0, on: false, last: null };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') { hideBubble(0); return; }
+    clearTimeout(hover.timer);
+    Object.assign(hover, { id: e.pointerId, on: false, last: e });
+    hover.timer = setTimeout(() => {
+      if (hover.id !== e.pointerId || player.stick.id === e.pointerId || hands.pouring) return;
+      hover.on = true;
+      if (player.look.id === e.pointerId) player.look.t = -1e9; // ce toucher n'est plus un « toucher bref » : il ne sélectionne pas
+      showBubble(hover.last);
+    }, 330);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') { if (!e.buttons) showBubble(e); return; }
+    if (e.pointerId !== hover.id) return;
+    hover.last = e;
+    if (hover.on) showBubble(e);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerId === hover.id) { clearTimeout(hover.timer); hover.id = null; }
+    hideBubble(e.pointerType === 'mouse' ? 0 : hover.on ? 700 : 0);
+  });
   canvas.addEventListener('pointercancel', () => hideBubble(0));
   canvas.addEventListener('pointerleave', () => hideBubble(0));
 
