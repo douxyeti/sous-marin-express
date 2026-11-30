@@ -180,7 +180,7 @@ export class Sandwich {
 
   // ----- poser un morceau à l'endroit visé -----
   place(def, local) {
-    if (!this.open || this.wrapped || this.pieces.length >= 160) return false;
+    if (!this.open || this.wrapped || this.pieces.length >= (this.bowl ? 260 : 160)) return false;
     let lx = clamp(local.x, -this.L + 0.012, this.L - 0.012), lz = clamp(local.z, this.bowl ? -BOWL_R : -0.03, this.bowl ? BOWL_R : 0.03);
     if (this.bowl) {
       // dans le bol : le morceau se pose où l’on vise, tant qu’il reste sur le fond plat

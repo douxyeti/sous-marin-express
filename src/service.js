@@ -126,7 +126,7 @@ export function evaluate(order, sum, names) {
   for (const id of ids) {
     const have = sum.morceaux[id] || 0, need = order.needs[id];
     let r = Math.min(1, have / need);
-    if (have > need * 1.6) { r = 0.7; notes.push(`Trop de ${names[id].toLowerCase()}`); }
+    if (have > need * (order.salad ? 3 : 1.6)) { r = 0.7; notes.push(`Trop de ${names[id].toLowerCase()}`); } // une salade généreuse n'est pas une faute
     else if (have === 0) notes.push(`Il manque : ${names[id].toLowerCase()}`);
     else if (have < need * 0.75) notes.push(`Pas assez de ${names[id].toLowerCase()}`);
     fill += r;
@@ -849,7 +849,7 @@ export class Service {
         : row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}${out.includes('pain_' + o.bread.id) ? ' — RUPTURE' : ''}`);
       for (const [id, need] of Object.entries(o.needs)) {
         const have = sum?.morceaux[id] || 0;
-        html += row(have >= need && have <= need * 1.6, `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
+        html += row(have >= need && have <= need * (o.salad ? 3 : 1.6), `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
       }
       const t = sum?.grillage || 0;
       if (!o.salad) html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');

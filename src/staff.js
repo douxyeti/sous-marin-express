@@ -33,8 +33,8 @@ export const TASKS = {
     ['encaisser', 'Encaisse le client et lui remet biscuits, croustilles et verre', true],
     ['plateaux', 'Débarrasse les tables : ramasse les plateaux laissés en salle', false],
     ['ranger', 'Range les livraisons de biscuits, croustilles, verres et bols', false],
-    ['emballer', 'Emballe un sous-marin fermé qui attend sur le comptoir', false],
-    ['aider', 'Caisse vide et client qui attend depuis 30 secondes : fait sa commande', false],
+    ['emballer', 'Emballe le sous-marin fermé et le remet au client à la caisse', false],
+    ['aider', 'Caisse vide et client qui attend depuis 20 secondes : fait sa commande', false],
   ],
   preparation: [
     ['couper', 'Coupe les viandes, les fromages et les légumes livrés, et remplit les bacs', true],
@@ -45,6 +45,7 @@ export const TASKS = {
 };
 // le passage au bout du comptoir, côté caisse : par où l'on va de la cuisine à la salle
 const PASS_X = 4.05, LANE_Z = 0.9;
+const WALK_SPEED = 1.9; // mètres par seconde, multiplié par la rapidité de l'employé
 const SLOT_X = [-2.2, -0.7, 0.8];
 // où se tient l'employé selon son poste (côté cuisine)
 const SPOT = { caisse: [2.75, -2.05, 0], preparation: [-1.55, -2.6, Math.PI], repos: [3.9, -2.4, -Math.PI / 2] };
@@ -285,7 +286,7 @@ export class Staff {
       if (!this.here(e)) return;
       // le temps de remettre les accompagnements et de taper la vente
       c.cashWait = (c.cashWait || 0) + dt;
-      if (c.cashWait < 5 / e.def.speed) return;
+      if (c.cashWait < 2.2 / e.def.speed) return;
       for (const sd of c.order.sides) {
         if (c.given[sd.key] || g.inv.get(sd.id) <= 0) continue;
         g.inv.add(sd.id, -1);
@@ -300,7 +301,7 @@ export class Staff {
       tray.taken = true;
       const s = tray.seat, p = e.group.position;
       const way = [{ x: p.x, z: p.z }, { x: PASS_X, z: p.z }, { x: PASS_X, z: LANE_Z }, { x: s.mx, z: LANE_Z }];
-      e.job = { kind: 'plateau', tray, phase: 'aller', t: 2 / e.def.speed, way };
+      e.job = { kind: 'plateau', tray, phase: 'aller', t: 1 / e.def.speed, way };
       e.path = way.slice(1);
       e.goal = { x: s.mx, z: s.mz - 0.62, ry: 0 };
       return;
@@ -309,22 +310,30 @@ export class Staff {
     const crate = this.can(e, 'ranger') && g.delivery.alive().find((x) => x.food.isExtra && x !== g.hands.held && !x.taken);
     if (crate) {
       crate.taken = true;
-      e.job = { kind: 'caisse', crate, t: 6 / e.def.speed };
+      e.job = { kind: 'caisse', crate, t: 3.5 / e.def.speed };
       return;
     }
-    // 4. un sous-marin fermé depuis 4 secondes, que personne n'emballe
+    // 4. une commande emballée (ou une salade fermée) : il la remet à son client, rendu à la caisse
+    const due = this.can(e, 'emballer') && g.sandwiches.find((s) => s.wrapped && !s.ent.dead && s.ent !== g.hands.held && s.owner && !s.owner.worker
+      && svc.line.includes(s.owner) && svc.canServe(s.owner) && (s.owner.queue.length || (s.owner.readyAt != null && svc.clock - s.owner.readyAt > 0.8)));
+    if (due) {
+      e.doing = 'remet la commande au client';
+      if (this.here(e)) svc.serve(due.owner, due);
+      return;
+    }
+    // puis un sous-marin fermé depuis 4 secondes, que personne n'emballe
     for (const s of g.sandwiches) {
       const idle = !s.bowl && !s.open && !s.wrapped && !s.ent.dead && s.ent !== g.hands.held && !g.oven.holds(s) && !s.owner?.worker;
       s.shutT = idle ? (s.shutT || 0) + dt : 0;
     }
-    const shut = this.can(e, 'emballer') && g.sandwiches.find((s) => s.shutT > 4 && !this.team.some((o) => o.job?.s === s));
+    const shut = this.can(e, 'emballer') && g.sandwiches.find((s) => s.shutT > 1.5 && !this.team.some((o) => o.job?.s === s));
     if (shut) {
-      e.job = { kind: 'emballe', s: shut, t: 2 / e.def.speed };
+      e.job = { kind: 'emballe', s: shut, t: 1 / e.def.speed };
       e.goal = { x: Math.max(-3.2, Math.min(3.3, shut.group.position.x)), z: -2.02, ry: 0 };
       return;
     }
     // 5. coup de main : un client attend depuis 30 secondes et personne ne s'en occupe
-    const late = this.can(e, 'aider') && svc.atCounter().find((x) => x.state === 'commande' && !x.sandwich && !x.worker && svc.clock - (x.orderedAt ?? svc.clock) > 30);
+    const late = this.can(e, 'aider') && svc.atCounter().find((x) => x.state === 'commande' && !x.sandwich && !x.worker && svc.clock - (x.orderedAt ?? svc.clock) > 20);
     if (late) {
       late.worker = e;
       e.job = { customer: late, steps: this.plan(e, late), i: 0, sandwich: null };
@@ -362,12 +371,12 @@ export class Staff {
       const gl = e.path?.length ? e.path[0] : e.goal, dx = gl.x - p.x, dz = gl.z - p.z, d = Math.hypot(dx, dz);
       const moving = d > 0.03;
       if (moving) {
-        const st = Math.min(d, 1.3 * dt);
+        const st = Math.min(d, WALK_SPEED * e.def.speed * dt);
         p.x += (dx / d) * st;
         p.z += (dz / d) * st;
         e.group.rotation.y = Math.atan2(dx, dz);
       } else e.group.rotation.y = gl.ry ?? 0;
-      e.fig?.update(dt, moving, 1.3);
+      e.fig?.update(dt, moving, WALK_SPEED * e.def.speed);
       e.fig?.setMood(0.2);
     }
   }

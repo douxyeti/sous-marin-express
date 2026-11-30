@@ -1,8 +1,17 @@
 {
-  "version": 46,
+  "version": 47,
   "date": "2026-11-30",
-  "notes": "Le regard ne reste plus bloqué quand un toucher se perd.",
+  "notes": "Bol à salade corrigé, vrais produits dans les caisses, caissier plus vif, biscuits par liste.",
   "history": [
+    {
+      "v": 47,
+      "items": [
+        "Bol à salade : le morceau se pose enfin où tu touches, partout dans le bol. Tu peux en mettre beaucoup plus, surtout de la laitue.",
+        "Caisses livrées : chaque produit sort sous sa vraie forme (pièce de jambon, pomme de laitue, bocal d’olives, cannes de maïs…).",
+        "Biscuits : touche le plateau, puis choisis la sorte dans la liste. Celle que le client attend est en tête.",
+        "Caissier : avec la tâche « emballe », il remet aussi la commande au client. Il encaisse, emballe et marche plus vite."
+      ]
+    },
     {
       "v": 46,
       "items": [

@@ -93,7 +93,9 @@ export class Hands {
     // maillages précis : sous-marins (garnitures comprises) et porte du four
     const list = this.game.clickables(this.held);
     const hits = list.length ? this.ray.intersectObjects(list, true) : [];
-    if (hits.length && (!best || hits[0].distance <= best.toi + 0.04)) {
+    // un bol : sa forme physique est un cylindre plein, touché bien avant le fond ; on se fie à son maillage précis
+    const slack = best?.ent?.sandwich?.bowl ? 0.3 : 0.04;
+    if (hits.length && (!best || hits[0].distance <= best.toi + slack)) {
       let o = hits[0].object, lid = false, owner = null;
       while (o && !owner) {
         if (o.userData.part === 'lid') lid = true;
@@ -242,6 +244,8 @@ export class Hands {
       const base = g.extras.defOf(t.tag.side.id), fl = t.tag.flavor, n = g.inv.get(base.id);
       const def = fl ? { ...base, flavor: fl.id, name: fl.name, geo: fl.geo } : base; // biscuits : la sorte du coin touché
       if (n <= 0) return { text: `Plus de ${def.plural.toLowerCase()}`, run: () => g.msg(`Rupture : plus de ${def.plural.toLowerCase()}. Commande-en sur la tablette.`) };
+      // biscuits : on touche le plateau, puis on choisit la sorte dans une liste (viser le bon coin était trop difficile)
+      if (fl) return { text: `Choisir un biscuit (reste ${n})`, run: () => this.askCookie(base) };
       return { text: `Prendre : ${def.name} (reste ${n})`, run: () => { g.inv.add(def.id, -1); this.setItem(def, 1); } };
     }
     if (t.tag?.type === 'fourpain') {
@@ -373,6 +377,41 @@ export class Hands {
     add(`Couper en deux (2 × 6 pouces)${keys ? '  [1]' : ''}`, this.choice.one);
     add(`Ouvrir le pain (12 pouces)${keys ? '  [2]' : ''}`, this.choice.all);
     add(`Annuler${keys ? '  [3]' : ''}`, close, 'ghost');
+    box.classList.add('on');
+  }
+
+  // Plateau de biscuits : la liste des sortes. Celle qu'un client attend à la caisse est en tête, avec son numéro.
+  askCookie(base) {
+    const g = this.game, svc = g.service, box = this.choiceEl;
+    const close = () => { box.classList.remove('on'); this.choice = null; };
+    const want = svc.line.filter((c) => svc.canGive(c)).flatMap((c) => c.order.sides.filter((sd) => sd.flavor && !c.given[sd.key]).map((sd) => ({ id: sd.flavor, slot: c.slot })));
+    const wanted = (k) => want.find((w) => w.id === k.id);
+    const kinds = [...g.extras.cookies].sort((a, b) => !!wanted(b) - !!wanted(a));
+    const take = (k) => () => {
+      close();
+      if (g.inv.get(base.id) <= 0) return;
+      g.inv.add(base.id, -1);
+      this.setItem({ ...base, flavor: k.id, name: k.name, geo: k.geo }, 1);
+      this.refresh();
+    };
+    this.choice = { one: take(kinds[0]), all: take(kinds[1]), cancel: close };
+    box.innerHTML = '';
+    const title = document.createElement('p');
+    title.textContent = 'Quelle sorte de biscuit ?';
+    box.appendChild(title);
+    for (const k of kinds) {
+      const b = document.createElement('button'), w = wanted(k), label = k.name.replace('Biscuit ', '');
+      b.type = 'button';
+      b.textContent = label[0].toUpperCase() + label.slice(1) + (w ? `  ← client ${w.slot + 1}` : '');
+      b.addEventListener('click', take(k));
+      box.appendChild(b);
+    }
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Annuler';
+    no.className = 'ghost';
+    no.addEventListener('click', close);
+    box.appendChild(no);
     box.classList.add('on');
   }
 

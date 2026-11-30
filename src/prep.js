@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { COUNTER_TOP } from './world.js';
 import { CASE_SIZE } from './tablet.js';
 import { knifeRest } from './props.js';
+import { makeWhole } from './whole.js';
 
 const CUTS = 5; // coups de couteau pour trancher une caisse entière
 const BOARD = new THREE.Vector3(-1.55, COUNTER_TOP + 0.03, -3.27);
@@ -51,21 +52,13 @@ export class Prep {
     return !!this.item;
   }
 
-  // L'ingrédient entier, avant découpe : bûche pour les charcuteries, bloc pour le fromage, boule pour le reste.
-  wholeGeometry(def) {
-    if (def.cat === 'fromage') return new THREE.BoxGeometry(0.2, 0.07, 0.09);
-    if (def.cat === 'viande') return new THREE.CylinderGeometry(0.045, 0.045, 0.2, 20).rotateZ(Math.PI / 2);
-    return new THREE.SphereGeometry(0.06, 18, 14).scale(1.5, 0.85, 0.95);
-  }
-
   // Ouvre une caisse sur la planche : l'ingrédient entier y est posé, prêt à couper.
   load(crate) {
     const def = crate.food;
     this.game.physics.remove(crate);
     this.item = { def, left: CUTS };
-    this.whole = new THREE.Mesh(this.wholeGeometry(def), def.whole || def.mat);
-    this.whole.position.set(-0.11, 0.05, 0);
-    this.whole.castShadow = this.whole.receiveShadow = true;
+    this.whole = makeWhole(def); // le produit sous sa vraie forme
+    this.whole.position.set(-0.13, 0, 0);
     this.pile = new THREE.InstancedMesh(def.geo, def.mat, CASE_SIZE);
     this.pile.count = 0;
     this.pile.castShadow = this.pile.receiveShadow = true;
@@ -90,8 +83,7 @@ export class Prep {
     this.pile.count = done * per;
     this.pile.instanceMatrix.needsUpdate = true;
     const k = it.left / CUTS;
-    this.whole.scale.x = Math.max(0.001, k);
-    this.whole.position.x = -0.11 - (1 - k) * 0.07;
+    this.whole.userData.setLeft(k);
     this.whole.visible = it.left > 0;
     this.game.sound.play('coupe');
     if (it.left <= 0) this.finish();

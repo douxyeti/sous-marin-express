@@ -107,5 +107,5 @@ export const prix =(n) => n.toFixed(2).replace('.', ',') + ' $';
 export const BOL = { id: 'bol', name: 'Bol à salade', short: 'Bol' };
 export const BOWLS = { id: 'x_bols', key: 'bols', name: 'Bol à salade', plural: 'Bols à salade', caseSize: 25, casePrice: 3, start: 25 };
 export const SALAD_EXTRA = 1; // une salade coûte 1 $ de plus que le sous-marin de 6 pouces
-export const SALAD_LETTUCE = 6; // morceaux de laitue dans une salade
+export const SALAD_LETTUCE = 12; // morceaux de laitue dans une salade : un bon lit de laitue
 export const SALAD_CHANCE = 0.2; // un client sur cinq
