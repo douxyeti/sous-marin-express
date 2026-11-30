@@ -571,3 +571,12 @@ h1 span { color: var(--tomato); font-style: italic; }
 #padmenu .signal.ok { background: rgba(47, 122, 63, .32); color: #a6e8ba; }
 #fullbtn { display: block; width: 100%; margin: 8px 0 0; padding: 12px; border: 0; border-radius: 12px; background: var(--gold); color: #1c1a19; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
 #fullbtn[hidden] { display: none; }
+
+/* ----- viseur tactile : anneau sous le doigt, onde au toucher ----- */
+#touchmarks { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+#touchmarks i, #touchmarks b { position: absolute; left: 0; top: 0; display: block; border-radius: 50%; }
+#touchmarks i { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 4px solid #fff; background: rgba(232, 176, 74, .28); box-shadow: 0 0 0 3px rgba(0, 0, 0, .55), 0 0 14px rgba(232, 176, 74, .9); transition: opacity .4s; }
+#touchmarks i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); }
+#touchmarks i.out { opacity: 0; }
+#touchmarks b { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 4px solid var(--gold); animation: touchwave .55s ease-out forwards; }
+@keyframes touchwave { from { scale: .4; opacity: 1; } to { scale: 2.4; opacity: 0; } }

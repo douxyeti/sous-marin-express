@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // cache en repli (le jeu démarre hors ligne).
-const CACHE = 'sous-marin-v33';
+const CACHE = 'sous-marin-v34';
 const SHELL = [
   './',
   './index.html',
@@ -47,6 +47,7 @@ const SHELL = [
   './src/extras.js',
   './src/staff.js',
   './src/gamepad.js',
+  './src/touchmark.js',
   './src/people.js',
   './vendor/addons/loaders/FBXLoader.js',
   './vendor/addons/libs/fflate.module.js',

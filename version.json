@@ -1,8 +1,15 @@
 {
-  "version": 31,
+  "version": 32,
   "date": "2026-11-29",
-  "notes": "Bouton « Plein écran » sur l’écran d’accueil : il cache les barres du navigateur.",
+  "notes": "Viseur tactile : un anneau suit ton doigt et une onde marque l’endroit touché.",
   "history": [
+    {
+      "v": 32,
+      "items": [
+        "Viseur tactile : un anneau blanc et doré suit chaque doigt posé sur l’écran.",
+        "Une onde marque l’endroit exact du toucher. Sur la télé, on voit sur quoi tu cliques."
+      ]
+    },
     {
       "v": 31,
       "items": [

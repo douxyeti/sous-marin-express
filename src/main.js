@@ -22,6 +22,7 @@ import { Tablet } from './tablet.js';
 import { Delivery } from './delivery.js';
 import { Staff } from './staff.js';
 import { Pad } from './gamepad.js';
+import { initTouchMarks } from './touchmark.js';
 import { Prep } from './prep.js';
 import { Bakery } from './bakery.js';
 import { initUpdates } from './update.js';
@@ -83,6 +84,8 @@ const standalone = matchMedia('(display-mode: standalone), (display-mode: fullsc
 // Les iPad récents se présentent comme des Mac : on les reconnaît à leur écran tactile.
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 if (isIOS && !standalone) $('ios-tip').hidden = false;
+
+initTouchMarks();
 
 // bandeau de mise à jour (indépendant du chargement 3D)
 const updates = initUpdates().then((u) => {
