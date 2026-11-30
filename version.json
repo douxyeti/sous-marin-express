@@ -1,8 +1,14 @@
 {
-  "version": 34,
+  "version": 35,
   "date": "2026-11-29",
-  "notes": "Plus aucun rond affiché à gauche sous le pouce qui sert à marcher.",
+  "notes": "Couteau sur un pain de 12 pouces : le jeu te demande de le couper en deux ou de l’ouvrir.",
   "history": [
+    {
+      "v": 35,
+      "items": [
+        "Couteau sur un pain de 12 pouces : une petite fenêtre demande « Couper en deux » ou « Ouvrir le pain ». Plus besoin de viser le milieu."
+      ]
+    },
     {
       "v": 34,
       "items": [

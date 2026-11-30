@@ -138,9 +138,9 @@ export class Hands {
     }
     if (h) {
       if (h.kind === 'couteau' && t?.ent?.kind === 'pain') {
-        const lx = t.ent.mesh.worldToLocal(new THREE.Vector3(t.point.x, t.point.y, t.point.z)).x;
-        return t.ent.len > 0.2 && Math.abs(lx) < 0.04
-          ? { text: 'Couper en deux (2 × 6 pouces)', run: () => g.halveLoaf(t.ent) }
+        // pain de 12 pouces : on demande quoi faire (viser le milieu au doigt était trop difficile)
+        return t.ent.len > 0.2
+          ? { text: 'Couper en deux ou ouvrir le pain', run: () => this.askCut(t.ent) }
           : { text: 'Ouvrir le pain', run: () => g.openLoaf(t.ent) };
       }
       if (h.kind === 'sauce' && t?.sandwich && t.sandwich.open && !t.lid && !t.sandwich.wrapped && !oven.holds(t.sandwich))
@@ -334,6 +334,30 @@ export class Hands {
     box.classList.add('on');
   }
 
+  // Couteau sur un pain de 12 pouces : le couper en deux pains de 6 pouces, ou l'ouvrir tel quel.
+  askCut(ent) {
+    const g = this.game, box = this.choiceEl, keys = this.player.locked;
+    const close = () => { box.classList.remove('on'); this.choice = null; };
+    const act = (fn) => () => { close(); if (!ent.dead) fn(ent); this.refresh(); };
+    this.choice = { one: act((e) => g.halveLoaf(e)), all: act((e) => g.openLoaf(e)), cancel: close };
+    box.innerHTML = '';
+    const title = document.createElement('p');
+    title.textContent = 'Pain de 12 pouces : que fais-tu ?';
+    box.appendChild(title);
+    const add = (label, fn, cls = '') => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.className = cls;
+      b.addEventListener('click', fn);
+      box.appendChild(b);
+    };
+    add(`Couper en deux (2 × 6 pouces)${keys ? '  [1]' : ''}`, this.choice.one);
+    add(`Ouvrir le pain (12 pouces)${keys ? '  [2]' : ''}`, this.choice.all);
+    add(`Annuler${keys ? '  [3]' : ''}`, close, 'ghost');
+    box.classList.add('on');
+  }
+
   // Rouvrir le sous-marin fermé qu'on tient en main.
   reopen() {
     const s = this.held?.sandwich;
@@ -482,7 +506,7 @@ export class Hands {
     else if (this.held?.kind === 'caisse') hint = this.held.food.isBread ? 'Porte ces pâtons au four à pain et touche le four' : 'Porte la caisse à la planche du comptoir arrière et touche la planche';
     else if (this.held?.kind === 'plaque') hint = this.held.burnt ? 'Pains brûlés : à la poubelle' : 'Touche l’armoire à pain pour ranger les pains';
     else if (this.held?.kind === 'prepare') hint = `Porte ce bac au bac « ${this.held.food.name} » du comptoir avant et touche-le`;
-    else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Clic sur un pain : l’ouvrir · au milieu : le couper en deux';
+    else if (this.held?.kind === 'couteau') hint = g2(this) ? 'Touche la planche pour trancher' : 'Touche un pain : 6 pouces, il s’ouvre · 12 pouces, tu choisis de le couper en deux ou de l’ouvrir';
     else if (this.item?.isExtra) hint = 'Remets-le au client quand il est à la caisse';
     else if (this.item) hint = 'Pose jusqu’à 10 morceaux, puis remets le reste dans son bac';
     else if (this.held) hint = free ? 'Toucher : déposer' : pad?.active ? `${key('use')} : déposer · ${key('near')} ${key('far')} : approcher / éloigner` : 'Clic : déposer · Molette : approcher / éloigner';
