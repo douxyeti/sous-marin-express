@@ -73,6 +73,18 @@ export async function initUpdates() {
     if (!live || live.version <= mine.version || live.version === offered) return false;
     offered = live.version;
     banner(`Mise à jour disponible (version ${live.version}) — touche ici pour l'installer`, install);
+    // Sans rien toucher : dès qu'on est sur l'écran d'accueil ou en pause (pas en plein service), elle s'installe toute seule.
+    // Un seul essai automatique par version, pour ne jamais recharger en boucle.
+    let tried = 0;
+    try { tried = Number(sessionStorage.getItem(KEY + '.auto')) || 0; } catch { /* stockage indisponible */ }
+    if (tried !== live.version) {
+      const timer = setInterval(() => {
+        if (document.getElementById('start').classList.contains('gone')) return; // en jeu : on attend la pause
+        clearInterval(timer);
+        try { sessionStorage.setItem(KEY + '.auto', String(live.version)); } catch { /* stockage indisponible */ }
+        install(el());
+      }, 1500);
+    }
     return true;
   };
   setInterval(check, CHECK_EVERY_MS);

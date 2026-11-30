@@ -1,8 +1,14 @@
 {
-  "version": 29,
+  "version": 30,
   "date": "2026-11-29",
-  "notes": "La fenêtre de la manette ne s’ouvre plus toute seule.",
+  "notes": "Les mises à jour s’installent toutes seules, sans rien toucher.",
   "history": [
+    {
+      "v": 30,
+      "items": [
+        "Mise à jour automatique : sur l’écran d’accueil ou en pause, la nouvelle version s’installe sans que tu touches à rien."
+      ]
+    },
     {
       "v": 29,
       "items": [
