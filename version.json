@@ -1,11 +1,13 @@
 {
   "version": 30,
   "date": "2026-11-29",
-  "notes": "Les mises à jour s’installent toutes seules, sans rien toucher.",
+  "notes": "Mode léger automatique pour les boîtiers télé. Mises à jour sans rien toucher.",
   "history": [
     {
       "v": 30,
       "items": [
+        "Mode léger automatique sur les boîtiers télé (Fire TV) : image allégée, déplacements à la bonne vitesse.",
+        "Si l’image rame, le jeu s’allège tout seul jusqu’à ce que ça roule.",
         "Mise à jour automatique : sur l’écran d’accueil ou en pause, la nouvelle version s’installe sans que tu touches à rien."
       ]
     },

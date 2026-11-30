@@ -31,11 +31,15 @@ import { Hands } from './hands.js';
 const $ = (id) => document.getElementById(id);
 const coarse = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
+// Mode léger : boîtier télé (Android sans écran tactile, comme le Fire TV) ou adresse terminée par ?leger.
+// Ces appareils ont une petite puce graphique : image en 720 lignes au plus, une seule ombre, pas d'effets lourds.
+const lite = params.has('leger') ? params.get('leger') !== '0' : /Android/i.test(navigator.userAgent) && !navigator.maxTouchPoints;
 const quality = {
-  shadow: coarse ? 1024 : 2048,
-  pixelRatio: Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2),
+  lite,
+  shadow: lite || coarse ? 1024 : 2048,
+  pixelRatio: lite ? Math.min(1, 720 / (window.innerHeight || 720)) : Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2),
   // occlusion ambiante : ombres de contact réalistes, réservée aux écrans d'ordinateur
-  ao: params.has('ao') ? params.get('ao') !== '0' : !coarse,
+  ao: params.has('ao') ? params.get('ao') !== '0' : !coarse && !lite,
 };
 
 // Le verre ne doit pas projeter d'occlusion sur ce qu'il y a derrière lui.
@@ -88,13 +92,13 @@ const updates = initUpdates().then((u) => {
 
 async function boot() {
   const canvas = $('scene');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !quality.lite, powerPreference: 'high-performance' });
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = quality.lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0e0d0c);
@@ -295,8 +299,38 @@ async function boot() {
   // ----- boucle -----
   const clock = new THREE.Clock();
   let frames = 0;
+  // Garde-fou de fluidité : si l'image rame, on allège tout seul, cran par cran, jusqu'à ce que ça roule.
+  const perf = { t: 0, n: 0, scale: 1, level: 0 };
+  const lighten = (fps) => {
+    if (perf.scale > 0.5) {
+      perf.scale = Math.max(0.5, perf.scale * 0.75);
+      renderer.setPixelRatio(quality.pixelRatio * perf.scale);
+      composer?.setPixelRatio(quality.pixelRatio * perf.scale);
+    } else if (perf.level === 0) {
+      perf.level = 1; // plus d'effet d'occlusion
+      composer = null;
+    } else if (perf.level === 1) {
+      perf.level = 2; // plus d'ombres portées
+      scene.traverse((o) => { if (o.isLight && o.castShadow) o.castShadow = false; });
+      renderer.shadowMap.enabled = false;
+      scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+    } else return;
+    quality.fps = Math.round(fps);
+    resize();
+  };
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const raw = clock.getDelta();
+    // jusqu'à 10 images par seconde, le jeu garde sa vraie vitesse (avant : il ralentissait sous 20)
+    const dt = Math.min(raw, 0.1);
+    if (raw < 0.5) {
+      perf.t += raw;
+      perf.n++;
+      if (perf.t >= 2.5) {
+        const fps = perf.n / perf.t;
+        perf.t = perf.n = 0;
+        if (fps < 24 && !document.hidden) lighten(fps);
+      }
+    }
     game.pad.update(dt);
     player.update(dt);
     hands.update();
@@ -318,7 +352,7 @@ async function boot() {
   });
 
   // accès pour le débogage et les tests automatisés
-  window.__game = { THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, updates, enter, pause, quality, composer, aoPass, frames: () => frames };
+  window.__game = { perf, lighten, THREE, renderer, scene, camera, physics, world, props, player, hands, game, binLabels, updates, enter, pause, quality, composer, aoPass, frames: () => frames };
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

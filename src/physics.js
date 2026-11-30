@@ -103,7 +103,7 @@ export class Physics {
   step(dt) {
     this.acc += Math.min(dt, 0.1);
     let n = 0;
-    while (this.acc >= STEP && n < 4) {
+    while (this.acc >= STEP && n < 6) {
       if (this.beforeStep) this.beforeStep(STEP);
       this.world.step();
       for (const e of this.ents) {
@@ -116,7 +116,7 @@ export class Physics {
       this.acc -= STEP;
       n++;
     }
-    if (n === 4) this.acc = 0;
+    if (n === 6) this.acc = 0;
     const a = Math.min(1, this.acc / STEP); // où l'on se trouve entre deux pas
     for (const e of this.ents) {
       const t = e.p1;

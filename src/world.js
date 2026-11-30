@@ -568,7 +568,7 @@ export function buildWorld({ scene, physics, T, quality }) {
   const key = new THREE.DirectionalLight(0xfff6ea, 1.15);
   key.position.set(0.9, 2.96, -2.75);
   key.target.position.set(0, 0, -1.55);
-  key.castShadow = true;
+  key.castShadow = !quality.lite; // mode léger : une seule ombre portée, celle du soleil
   key.shadow.mapSize.set(quality.shadow, quality.shadow);
   Object.assign(key.shadow.camera, { left: -5, right: 5, top: 2.6, bottom: -2.6, near: 0.02, far: 4 });
   key.shadow.bias = -0.0003;
