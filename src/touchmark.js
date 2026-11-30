@@ -34,5 +34,7 @@ export function initTouchMarks() {
   }, true);
   addEventListener('pointermove', (e) => { const el = dots.get(e.pointerId); if (el) place(el, e); }, true);
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => drop(e.pointerId), true);
+  // doigts fantômes : le jeu a constaté qu'un toucher n'existe plus (voir player.js), son rond s'efface
+  addEventListener('touchreset', (e) => { for (const id of [...dots.keys()]) if (id !== e.detail?.keep) drop(id); });
   addEventListener('blur', () => { for (const id of [...dots.keys()]) drop(id); });
 }

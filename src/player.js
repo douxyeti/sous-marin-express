@@ -53,7 +53,7 @@ export class Player {
       }
     });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('pointerdown', (e) => {
+    const begin = (e) => {
       if (!this.enabled) return;
       if (this.locked) {
         if (e.button === 0) {
@@ -76,7 +76,47 @@ export class Player {
         Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, drag: false, t: performance.now(), capture });
       } else return;
       try { c.setPointerCapture?.(e.pointerId); } catch { /* pointeur déjà relâché */ }
+    };
+    let lastDown = null;
+    c.addEventListener('pointerdown', (e) => {
+      lastDown = { pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, clientX: e.clientX, clientY: e.clientY };
+      begin(e);
     });
+    // ----- filet de sécurité : les doigts fantômes -----
+    // Il arrive que l'appareil n'envoie jamais le « doigt levé » d'un toucher. Sans rien faire, le regard (ou la
+    // marche) resterait pris par ce doigt qui n'existe plus. On se fie donc au vrai nombre de doigts sur l'écran.
+    const releaseAll = (keep = null) => {
+      if (this.stick.id !== null && this.stick.id !== keep) {
+        Object.assign(this.stick, { id: null, x: 0, y: 0 });
+        this.stickEl.style.display = 'none';
+      }
+      if (this.look.id !== null && this.look.id !== keep) {
+        this.look.id = null;
+        if (this.look.capture) { this.look.capture = false; this.onRelease?.(); }
+      }
+      dispatchEvent(new CustomEvent('touchreset', { detail: { keep } }));
+    };
+    this.releaseTouches = releaseAll;
+    let fingers = 0;
+    addEventListener('touchstart', (e) => {
+      fingers = e.touches.length;
+      // un seul doigt sur l'écran, mais le jeu en croit un autre encore posé : l'ancien est relâché, le nouveau prend sa place
+      if (fingers !== 1 || !lastDown || lastDown.pointerType !== 'touch') return;
+      const id = lastDown.pointerId;
+      const ghost = (this.look.id !== null && this.look.id !== id) || (this.stick.id !== null && this.stick.id !== id);
+      if (!ghost) return;
+      releaseAll(id);
+      if (this.look.id !== id && this.stick.id !== id) begin(lastDown);
+    }, { capture: true, passive: true });
+    for (const type of ['touchend', 'touchcancel'])
+      addEventListener(type, (e) => {
+        fingers = e.touches.length;
+        // plus aucun doigt : tout est relâché (un court délai laisse passer le « doigt levé » normal et son toucher)
+        if (!fingers) setTimeout(() => { if (!fingers && (this.look.id !== null || this.stick.id !== null)) releaseAll(); else if (!fingers) dispatchEvent(new CustomEvent('touchreset', { detail: { keep: null } })); }, 80);
+      }, { capture: true, passive: true });
+    addEventListener('blur', () => releaseAll());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+    addEventListener('orientationchange', () => releaseAll());
     c.addEventListener('pointermove', (e) => {
       if (e.pointerId === this.stick.id) {
         let dx = e.clientX - this.stick.ox, dy = e.clientY - this.stick.oy;

@@ -1,8 +1,15 @@
 {
-  "version": 45,
+  "version": 46,
   "date": "2026-11-30",
-  "notes": "Olives vertes, quatre sortes de biscuits, article seul, trio et commandes de deux sous-marins.",
+  "notes": "Le regard ne reste plus bloqué quand un toucher se perd.",
   "history": [
+    {
+      "v": 46,
+      "items": [
+        "Regard bloqué et rond-viseur collé : corrigé. Le jeu compte les vrais doigts sur l’écran et relâche ceux qui n’y sont plus.",
+        "Si un doigt se pose seul alors que le regard semblait pris, il prend le regard tout de suite."
+      ]
+    },
     {
       "v": 45,
       "items": [
