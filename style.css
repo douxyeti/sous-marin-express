@@ -580,3 +580,5 @@ h1 span { color: var(--tomato); font-style: italic; }
 #touchmarks i.out { opacity: 0; }
 #touchmarks b { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 4px solid var(--gold); animation: touchwave .55s ease-out forwards; }
 @keyframes touchwave { from { scale: .4; opacity: 1; } to { scale: 2.4; opacity: 0; } }
+/* le rond de la manette tactile (pouce gauche) reste invisible : on marche pareil, rien ne s affiche */
+#stick, #knob { opacity: 0 !important; }

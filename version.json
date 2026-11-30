@@ -1,8 +1,14 @@
 {
-  "version": 33,
+  "version": 34,
   "date": "2026-11-29",
-  "notes": "Le viseur tactile ne s’affiche plus sous le pouce qui sert à marcher.",
+  "notes": "Plus aucun rond affiché à gauche sous le pouce qui sert à marcher.",
   "history": [
+    {
+      "v": 34,
+      "items": [
+        "Le rond de la manette tactile, à gauche, n’est plus affiché. Tu marches pareil avec le pouce gauche."
+      ]
+    },
     {
       "v": 33,
       "items": [
