@@ -17,6 +17,12 @@ const DOOR = { x: 2.97, z: 4.7 };
 const QUEUE = [{ x: -3.0, z: 0.95 }, { x: -3.0, z: 1.6 }];
 const REGISTER_X = 2.72;
 const SLOT_X = [-2.2, -0.7, 0.8]; // les trois places au comptoir
+// Les six chaises de la salle (voir world.js) : où marcher, où s'asseoir, vers où regarder, où poser le plateau.
+const SEATS = [[-3.1, 2.3], [-0.9, 3.15], [1.2, 2.3]].flatMap(([tx, tz]) => [-1, 1].map((k) => ({
+  x: tx + k * 0.66, z: tz, ry: (-k * Math.PI) / 2, px: tx + k * 0.74, pz: tz, mx: tx + k * 0.24, mz: tz,
+})));
+const EAT_SECONDS = 40;
+const HERE_CHANCE = 0.5; // un client sur deux mange sur place
 export const SLOT_COLORS = ['#d2412f', '#2f6fb5', '#2f7a3f'];
 const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone' };
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
@@ -86,9 +92,9 @@ function makeOrder(day, svc, forced) {
     const n6 = {};
     for (const [id, n] of Object.entries(needs)) n6[id] = Math.max(1, Math.round(n / k));
     n6.laitue = SALAD_LETTUCE;
-    return { item, salad: true, label: `Salade ${item.name.toLowerCase()}`, size: 6, bread: BOL, toasted: false, needs: n6, sides, sauces, sauceMin: SAUCE_MIN, price: svc.priceOf(item, 6) + SALAD_EXTRA };
+    return { here: Math.random() < HERE_CHANCE, item, salad: true, label: `Salade ${item.name.toLowerCase()}`, size: 6, bread: BOL, toasted: false, needs: n6, sides, sauces, sauceMin: SAUCE_MIN, price: svc.priceOf(item, 6) + SALAD_EXTRA };
   }
-  return { item, label: item.name, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
+  return { here: Math.random() < HERE_CHANCE, item, label: item.name, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
 }
 
 // Note sur 100 et liste de ce qui cloche.
@@ -143,6 +149,7 @@ export class Service {
     this.game = game;
     this.line = []; // clients présents, le premier est servi
     this.leaving = [];
+    this.eating = []; // clients assis en salle, ou en route vers leur table
     this.running = false;
     this.names = Object.fromEntries(Object.values(game.CATALOG).map((f) => [f.id, f.name]));
     const save = this.load();
@@ -494,12 +501,34 @@ export class Service {
         if (!this.acceptsPrice(c)) continue; // trop cher : il est reparti
         c.state = 'commande';
         c.orderedAt = this.clock;
-        this.game.msg(c.order.salad ? `Client ${c.slot + 1} : « Une ${c.order.label.toLowerCase()}. »` : `Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces. »`);
+        const lieu = c.order.here ? 'pour manger ici' : 'pour emporter';
+        this.game.msg(c.order.salad ? `Client ${c.slot + 1} : « Une ${c.order.label.toLowerCase()}, ${lieu}. »` : `Client ${c.slot + 1} : « ${c.order.item.name}, ${c.order.size} pouces, ${lieu}. »`);
       }
       if (c.state === 'commande' || (waiting && arrived)) c.patience -= dt * (waiting ? 0.15 : 1);
       c.fig?.setMood(this.mood(c));
       if (c.patience <= 0 && c.state !== 'paie') this.walkOut(c);
     }
+    // en salle : marcher jusqu'à sa chaise, s'asseoir, manger, puis se lever et sortir
+    this.eating = this.eating.filter((c) => {
+      const s = c.seat;
+      if (!c.seated) {
+        if (!this.walk(c, s.x, s.z, dt)) return true;
+        c.seated = true;
+        c.group.position.set(s.px, 0, s.pz);
+        c.group.rotation.y = s.ry;
+        c.fig.sit(true);
+        c.meal = this.mealMesh(c);
+        return true;
+      }
+      c.fig.update(dt, false, 1);
+      c.fig.setMood(this.mood(c));
+      if ((c.eat += dt) < EAT_SECONDS) return true;
+      c.fig.sit(false);
+      c.meal?.removeFromParent();
+      c.group.position.set(s.x, 0, s.z);
+      this.leaving.push(c);
+      return false;
+    });
     // départs
     this.leaving = this.leaving.filter((c) => {
       if (!this.walk(c, DOOR.x, DOOR.z, dt)) return true;
@@ -507,7 +536,7 @@ export class Service {
       c.fig?.dispose();
       return false;
     });
-    if (this.spawned >= this.total && !this.line.length && !this.leaving.length) this.endDay();
+    if (this.spawned >= this.total && !this.line.length && !this.leaving.length && !this.eating.length) this.endDay();
     this.drawTicket();
     this.drawPos();
   }
@@ -614,10 +643,38 @@ export class Service {
     this.count(c.order.item.id, 'v');
     this.game.sound?.play('caisse');
     this.line.splice(this.line.indexOf(c), 1);
-    this.leaving.push(c);
+    this.seatOrLeave(c);
     this.game.msg(`Encaissé : ${prix(this.billOf(c))}${r.tip ? ` + ${prix(r.tip)} de pourboire` : ''}${missing.length ? ` — oublié : ${missing.map((sd) => sd.name.toLowerCase()).join(', ')}` : ''}`);
     this.save();
     return true;
+  }
+
+  // Après la caisse : « sur place » va s'asseoir à une chaise libre ; « pour emporter » (ou salle pleine) sort.
+  seatOrLeave(c) {
+    const seat = c.order.here && c.fig?.sit ? SEATS.find((s) => !this.eating.some((e) => e.seat === s)) : null;
+    if (!seat) { this.leaving.push(c); return; }
+    Object.assign(c, { seat, eat: 0, seated: false });
+    this.eating.push(c);
+  }
+  // Le plateau posé devant le client assis : son sous-marin emballé, ou son bol de salade.
+  mealMesh(c) {
+    const s = c.seat, g = new THREE.Group();
+    g.position.set(s.mx, 0.772, s.mz);
+    g.rotation.y = s.ry + Math.PI / 2 + (Math.random() - 0.5) * 0.3;
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.6 }));
+    tray.position.y = 0.006;
+    const food = c.order.salad
+      ? new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.042, 28), new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.35 }))
+      : new THREE.Mesh(new THREE.CapsuleGeometry(0.04, c.order.size === 12 ? 0.2 : 0.08, 6, 14).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.game.T.paper, roughness: 0.9 }));
+    food.position.y = c.order.salad ? 0.033 : 0.052;
+    if (c.order.salad) {
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.078, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9ccc5a, roughness: 0.7 }));
+      top.position.y = 0.05;
+      g.add(top);
+    }
+    for (const m of [tray, food]) { m.castShadow = m.receiveShadow = true; g.add(m); }
+    this.game.scene.add(g);
+    return g;
   }
 
   endDay() {
@@ -667,7 +724,7 @@ export class Service {
     let html = others.length > 1
       ? '<div class="chips">' + others.map((x) => `<button type="button" data-slot="${x.slot}" class="${x === c ? 'on' : ''}" style="--c:${SLOT_COLORS[x.slot]}">${x.slot + 1}${mark(x)}</button>`).join('') + '</div>'
       : '';
-    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad ? o.label : o.item.name} <span>${o.salad ? 'bol' : o.size + ' po'}</span></h2>`;
+    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad ? o.label : o.item.name} <span>${o.salad ? 'bol' : o.size + ' po'} · ${o.here ? 'sur place' : 'pour emporter'}</span></h2>`;
     if (c.state === 'paie') {
       const r = c.result;
       html += `<p class="score">${r.score} % ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</p><ul>`;

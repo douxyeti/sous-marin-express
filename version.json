@@ -1,8 +1,16 @@
 {
-  "version": 39,
+  "version": 40,
   "date": "2026-11-29",
-  "notes": "La bulle du nom apparaît au survol dans tous les cas : souris, viseur au centre, doigt posé.",
+  "notes": "Sur place ou pour emporter : la moitié des clients s’assoient en salle et mangent.",
   "history": [
+    {
+      "v": 40,
+      "items": [
+        "Chaque client dit « pour manger ici » ou « pour emporter ». C’est écrit sur le billet.",
+        "Sur place : après la caisse, il va s’asseoir à une table libre, son plateau devant lui, et il mange.",
+        "Il reste une quarantaine de secondes, puis il sort. Six places assises ; si tout est pris, il emporte."
+      ]
+    },
     {
       "v": 39,
       "items": [

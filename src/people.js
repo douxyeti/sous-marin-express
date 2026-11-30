@@ -11,6 +11,34 @@ const CM = 0.01; // les modèles sont en centimètres
 // HAPPY est appliqué quand l'humeur est positive, SAD quand elle est négative.
 const HAPPY = { MouthCorner: [0.6, 0.38], Cheek: [0.32, 0.05], Upperlip: [0.14, 0.05], MouthBottom: [0.2, 0.12], OuterEyebrow: [0.16, 0], EyeBlinkBottom: [0.1, 0] };
 const SAD = { MouthCorner: [-0.5, -0.12], InnerEyebrow: [-0.4, -0.2], MMiddleEyebrow: [-0.28, 0], MBottomLip: [0.14, 0], MouthBottom: [-0.12, 0], EyeBlinkTop: [-0.12, 0] };
+// ----- pose assise -----
+// Les modèles n'ont que « marcher » et « attendre ». Pour asseoir quelqu'un, on cherche, os par os, la rotation
+// qui amène l'os vers la direction voulue (cuisse vers l'avant, mollet vers le bas, bras vers la table).
+const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion();
+function boneDir(bone, child) {
+  bone.updateWorldMatrix(false, true);
+  return child.getWorldPosition(_a).sub(bone.getWorldPosition(_b)).normalize();
+}
+// Retourne la rotation locale à ajouter à l'os pour que (os → enfant) pointe vers dir (repère du monde).
+function aimDelta(bone, child, dir) {
+  const q0 = bone.quaternion.clone(), delta = new THREE.Quaternion();
+  for (let pass = 0; pass < 3; pass++) {
+    let best = boneDir(bone, child).dot(dir), bestQ = null;
+    for (const ax of AXES) for (let deg = -170; deg <= 170; deg += 10) {
+      if (!deg) continue;
+      _q.setFromAxisAngle(ax, (deg * Math.PI) / 180);
+      bone.quaternion.copy(q0).multiply(delta).multiply(_q);
+      const d = boneDir(bone, child).dot(dir);
+      if (d > best + 1e-4) { best = d; bestQ = _q.clone(); }
+    }
+    if (!bestQ) break;
+    delta.multiply(bestQ);
+  }
+  bone.quaternion.copy(q0).multiply(delta); // l'os reste posé : les os suivants se règlent par rapport à lui
+  return { delta, q0 };
+}
+
 const faceKey = (name) => name.replace(/^Bip01_[LRM]?/, '').replace(/^M(?=[A-Z])/, '');
 
 // Retire le déplacement vers l'avant enregistré dans la marche (le jeu déplace lui-même le client),
@@ -120,8 +148,56 @@ export async function loadPeople(onProgress) {
       const unit = (tall / (m.height * CM)) * CM; // un centimètre du modèle, en mètres dans la scène
       let mood = 0, goal = 0, blinkIn = 1 + Math.random() * 4, blink = 0;
       const q = new THREE.Quaternion(), up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), sc = new THREE.Vector3();
+      // ----- assis à table -----
+      let seat = null, eatT = Math.random() * 4;
+      const bone = (n) => body.getObjectByName(n);
+      const buildSeat = () => {
+        group.updateMatrixWorld(true);
+        const F = group.getWorldDirection(new THREE.Vector3()), U = new THREE.Vector3(0, 1, 0), R = new THREE.Vector3().crossVectors(U, F); // R = sa gauche
+        const dir = (f, u, r) => new THREE.Vector3().addScaledVector(F, f).addScaledVector(U, u).addScaledVector(R, r).normalize();
+        const parts = [], undo = [];
+        const set = (name, child, d) => {
+          const b = bone(name), c = bone(child);
+          if (!b || !c) return null;
+          const r = aimDelta(b, c, d);
+          parts.push({ bone: b, delta: r.delta });
+          undo.push([b, r.q0]);
+          return b;
+        };
+        for (const [s, k] of [['L', 1], ['R', -1]]) {
+          set(`Bip01_${s}_Thigh`, `Bip01_${s}_Calf`, dir(1, -0.06, k * 0.1));
+          set(`Bip01_${s}_Calf`, `Bip01_${s}_Foot`, dir(0.12, -1, 0));
+          set(`Bip01_${s}_UpperArm`, `Bip01_${s}_Forearm`, dir(0.55, -0.8, k * 0.12));
+        }
+        set('Bip01_L_Forearm', 'Bip01_L_Hand', dir(0.9, 0.12, -0.35));
+        // bras droit : deux positions de l'avant-bras, posé sur la table et main à la bouche
+        const fore = bone('Bip01_R_Forearm'), hand = bone('Bip01_R_Hand'), head = bone('Bip01_Head');
+        let eat = null;
+        if (fore && hand && head) {
+          const rest = aimDelta(fore, hand, dir(0.9, 0.12, 0.35));
+          fore.quaternion.copy(rest.q0);
+          fore.updateWorldMatrix(false, true);
+          const mouth = head.getWorldPosition(new THREE.Vector3()).addScaledVector(F, 0.1).addScaledVector(U, -0.03);
+          const up = aimDelta(fore, hand, mouth.sub(fore.getWorldPosition(new THREE.Vector3())).normalize());
+          undo.push([fore, rest.q0]);
+          eat = { bone: fore, rest: rest.delta, up: up.delta };
+        }
+        // hauteur : le bassin vient se poser sur le siège
+        const pelvis = bone('Bip01_Pelvis');
+        pelvis.updateWorldMatrix(true, false);
+        const hip = pelvis.getWorldPosition(new THREE.Vector3()).y - group.position.y - body.position.y;
+        for (const [b, q] of undo) b.quaternion.copy(q);
+        return { parts, eat, drop: 0.575 - hip };
+      };
+
       return {
         id: m.id, group, hit, mixer,
+        // Asseoir ou relever le personnage. Le groupe doit déjà être placé et tourné vers la table.
+        sit(on) {
+          if (on && !seat) seat = buildSeat();
+          this.seated = !!on;
+          body.position.y = on ? seat.drop : 0;
+        },
         update(dt, moving, speed) {
           amount += ((moving ? 1 : 0) - amount) * (1 - Math.exp(-9 * dt));
           walk.setEffectiveWeight(amount);
@@ -129,6 +205,16 @@ export async function loadPeople(onProgress) {
           // cadence des pas accordée à la vitesse réelle : les pieds ne glissent pas
           walk.timeScale = w.speed > 0.1 ? speed / (w.speed * (tall / (m.height * CM))) : 1;
           mixer.update(dt);
+          if (this.seated && seat) {
+            for (const p of seat.parts) p.bone.quaternion.multiply(p.delta);
+            if (seat.eat) {
+              // une bouchée toutes les 4,5 secondes : la main monte, reste un instant, redescend
+              eatT = (eatT + dt) % 4.5;
+              const k = eatT < 0.6 ? eatT / 0.6 : eatT < 1.5 ? 1 : eatT < 2.1 ? 1 - (eatT - 1.5) / 0.6 : 0;
+              const s = k * k * (3 - 2 * k);
+              seat.eat.bone.quaternion.multiply(_q.copy(seat.eat.rest).slerp(seat.eat.up, s));
+            }
+          }
           // ----- visage : humeur lissée + clignement des yeux -----
           mood += (goal - mood) * (1 - Math.exp(-2.5 * dt));
           blinkIn -= dt;
