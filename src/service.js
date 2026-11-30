@@ -842,6 +842,11 @@ export class Service {
       html += `</ul><p class="pay">À encaisser : ${prix(this.billOf(c))}${r.tip ? ` + ${prix(r.tip)}` : ''}</p>`;
       if (due.length) html += `<p class="tip">➜ Remets ${due.map((sd) => sd.name.toLowerCase()).join(', ')} avant d’encaisser</p>`;
     } else {
+      const titre = (x) => (x.salad ? x.label : `${x.item.name} ${x.size} po`);
+      if (nSubs > 1) {
+        c.parts.forEach((p, i) => { html += `<p class="part done">✓ Sous-marin ${i + 1} de ${nSubs} : ${titre(p.order)} — remis (${p.res.score} %)</p>`; });
+        html += `<p class="part now">➜ Sous-marin ${c.parts.length + 1} de ${nSubs} : <b>${titre(o)}</b> — à faire maintenant</p>`;
+      }
       html += '<ul>';
       const out = this.shortages(c);
       html += o.salad
@@ -857,7 +862,6 @@ export class Service {
       if (!o.sauces.length) html += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
       html += row(!!s?.wrapped, o.salad ? 'Couvercle mis, remis au client' : 'Emballé, remis au client');
       for (const sd of o.sides) html += row((c.given[sd.key] || 0) >= 1, `${sd.name} (${o.trio ? 'trio, ' : ''}à la caisse)`);
-      if (c.queue.length) html += `<li>Ensuite : ${say(c.queue[0])}</li>`;
       // prochaine étape, pour guider
       const done = (id) => (sum?.morceaux[id] || 0) >= o.needs[id];
       const meatCheese = Object.keys(o.needs).filter((id) => !(id in VEG_PORTION));
@@ -873,7 +877,19 @@ export class Service {
       else if (!veg.every(done)) tip = 'Ajoute les légumes';
       else if (o.sauces.some((sc) => (sum.sauces[sc.id] || 0) < o.sauceMin)) tip = o.sauces.some((sc) => sc.shaker && (sum.sauces[sc.id] || 0) < o.sauceMin) ? 'Presse la sauce, secoue l’assaisonnement' : 'Presse la sauce en filet';
       else tip = o.salad ? 'Prends le bol, puis touche la pile de bols pour mettre le couvercle' : 'Ferme le dessus du pain';
-      html += `</ul><p class="rest">${rest.length ? rest.join(' · ') : 'Tout y est'}</p><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
+      // le sous-marin suivant de la commande : sa propre liste, à part, pour ne pas mêler les ingrédients
+      let suite = '';
+      c.queue.forEach((q, i) => {
+        suite += `<p class="part next">Sous-marin ${c.parts.length + 2 + i} de ${nSubs} : <b>${titre(q)}</b> — ensuite</p><ul class="next">`;
+        suite += `<li>${q.salad ? 'Bol à salade' : 'Pain ' + q.bread.name.toLowerCase()}</li>`;
+        for (const [id, need] of Object.entries(q.needs)) suite += `<li>${this.names[id]} <b>${need}</b></li>`;
+        if (!q.salad) suite += `<li>${q.toasted ? 'Grillé' : 'Non grillé'}</li>`;
+        for (const sc of q.sauces) suite += `<li>${sc.shaker ? sc.name : 'Sauce ' + sc.name.toLowerCase()}</li>`;
+        if (!q.sauces.length) suite += '<li>Sans sauce</li>';
+        suite += '</ul>';
+      });
+      const quel = nSubs > 1 ? `N° ${c.parts.length + 1} de ${nSubs} — ` : '';
+      html += `</ul>${suite}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
     html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
     if (html !== this.ticketHtml) {

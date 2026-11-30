@@ -1,8 +1,15 @@
 {
-  "version": 47,
+  "version": 48,
   "date": "2026-11-30",
-  "notes": "Bol à salade corrigé, vrais produits dans les caisses, caissier plus vif, biscuits par liste.",
+  "notes": "Commande de deux sous-marins : le billet sépare clairement chaque sous-marin.",
   "history": [
+    {
+      "v": 48,
+      "items": [
+        "Commande double : un bloc par sous-marin sur le billet. « À faire maintenant » avec sa liste, puis « ensuite » avec la sienne, à part.",
+        "Le sous-marin déjà remis reste affiché, coché, avec sa note."
+      ]
+    },
     {
       "v": 47,
       "items": [
