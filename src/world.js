@@ -203,6 +203,38 @@ export function buildWorld({ scene, physics, T, quality }) {
     out.sign = { pos: signPos, set(open) { mat.map = tex[!!open]; matBack.map = back[!!open]; mat.needsUpdate = matBack.needsUpdate = true; } };
   }
   {
+    // bouton panique : un boîtier jaune vissé sur le devant du comptoir, côté employé, à droite de la caisse
+    const px = 2.75, py = 0.83, pz = -1.755;
+    box(0.15, 0.11, 0.05, new THREE.MeshStandardMaterial({ color: 0xe8c21a, roughness: 0.55 }), px, py, pz);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0xd11f1f, roughness: 0.35, emissive: 0x550000 }));
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(px, py, pz - 0.038);
+    scene.add(knob);
+    physics.tag(physics.staticBox(px, py, pz - 0.02, 0.1, 0.08, 0.06), { type: 'panique' });
+    out.panic = new THREE.Vector3(px, py, pz - 0.05);
+    // auto-patrouille : garée devant la vitrine quand la police arrive, gyrophares rouge et bleu
+    const car = new THREE.Group();
+    const part = (w, h, d, color, x, y, z, basic) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), basic ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+      m.position.set(x, y, z);
+      car.add(m);
+      return m;
+    };
+    part(2.6, 0.5, 1.0, 0xf2f2f2, 0, 0.55, 0);
+    part(2.6, 0.18, 1.02, 0x1b2f6b, 0, 0.5, 0);
+    part(1.4, 0.42, 0.92, 0x20242a, -0.1, 1.0, 0);
+    for (const x of [-0.85, 0.85]) part(0.5, 0.5, 1.04, 0x111111, x, 0.25, 0);
+    const red = part(0.34, 0.12, 0.3, 0xff2020, -0.3, 1.27, 0, true), blue = part(0.34, 0.12, 0.3, 0x2050ff, 0.12, 1.27, 0, true);
+    car.position.set(0.6, 0, RZ1 + 1.0);
+    car.visible = false;
+    scene.add(car);
+    out.police = {
+      set(on) { car.visible = !!on; },
+      // les gyrophares alternent, trois fois par seconde
+      tick(t) { const a = Math.floor(t * 6) % 2 === 0; red.material.color.setHex(a ? 0xff2020 : 0x400808); blue.material.color.setHex(a ? 0x081040 : 0x3060ff); },
+    };
+  }
+  {
     // affiche des spéciaux, collée dans la vitrine : imprimée des deux côtés, pour la rue et pour la salle
     const cnv = document.createElement('canvas');
     cnv.width = 768; cnv.height = 512;

@@ -41,6 +41,7 @@ export class BinLabels {
     this.boardTag.world.copy(game.prep.pos).y += 0.2;
     tag('Tablette', 'sauce').world.copy(game.world.tablet);
     tag('Pancarte', 'sauce').world.copy(game.world.sign.pos).y += 0.17;
+    if (game.world.panic) tag('Bouton panique', 'sauce').world.copy(game.world.panic).y += 0.1;
     // sortes de pain : une étiquette fixe au bout de chaque rangée de la plaque
     this.shelfTags = game.world.cabinet.shelves.map((s) => {
       const it = tag(s.bread.short, 'pain');

@@ -157,7 +157,7 @@ export class Tablet {
       html += `<tr><td>${it.name}</td><td>${prix(c)}</td><td>${prix(p)}</td><td>${money(p - c)}</td></tr>`;
     }
     html += '</table><h3>Journal</h3><table><tr><th>Jour</th><th>Mouvement</th><th></th><th>Montant</th></tr>';
-    const TYPE = { vente: 'Vente', pourboire: 'Pourboire', achat: 'Achat', report: 'Report', salaire: 'Salaire', remboursement: 'Remboursement' };
+    const TYPE = { vente: 'Vente', pourboire: 'Pourboire', achat: 'Achat', report: 'Report', salaire: 'Salaire', remboursement: 'Remboursement', vol: 'Vol', assurance: 'Assurance' };
     for (const e of [...svc.ledger].reverse().slice(0, 60))
       html += `<tr><td>${e.d}</td><td>${e.label}</td><td>${TYPE[e.type] || e.type}</td><td>${money(e.a)}</td></tr>`;
     html += '</table>';

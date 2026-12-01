@@ -1,8 +1,19 @@
 {
-  "version": 57,
+  "version": 58,
   "date": "2026-11-30",
-  "notes": "Le four s’arrête tout seul à la cuisson parfaite. Invente tes propres sauces.",
+  "notes": "Four : au chaud 20 secondes puis il brûle. Voleur à la caisse et bouton panique.",
   "history": [
+    {
+      "v": 58,
+      "items": [
+        "Four : le risque de brûler est de retour. Grillé à point, il sonne et garde le sous-marin au chaud 20 secondes (l’afficheur les compte). Oublié plus longtemps, il recommence à cuire et brûle.",
+        "Le four te prévient 8 secondes avant la fin, puis quand c’est trop grillé.",
+        "Voleur : environ un jour sur six, un homme vient exiger la caisse. Tu as 30 secondes pour appuyer sur le bouton panique, le boîtier jaune sous le comptoir à droite de la caisse. La police arrive et l’arrête. Sinon, il vide la caisse.",
+        "Caissier : nouvelle tâche « Appuie sur le bouton panique ».",
+        "Police : la sirène hurle du moment où tu appuies jusqu’à ce que le voleur soit emmené. L’auto-patrouille se gare devant la vitrine, gyrophares allumés.",
+        "Commande de deux sous-marins : le client vient à la caisse dès que le premier est emballé, et il y attend le deuxième."
+      ]
+    },
     {
       "v": 57,
       "items": [

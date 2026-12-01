@@ -679,3 +679,9 @@ body.small-screen #ticket:not(.open) ul.avec { display: none; }
 #tab-accounts .pastille { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); vertical-align: -2px; }
 #tab-accounts .pastille.gros { width: 34px; height: 34px; margin-right: 10px; vertical-align: middle; }
 #tab-accounts .msauce { display: flex; align-items: center; margin: 12px 0 0; font-size: 13px; }
+
+/* vol à la caisse : bandeau d'alerte et compte à rebours */
+#vol { display: none; position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 58px); transform: translateX(-50%); z-index: 7; max-width: 92vw; padding: 10px 20px; border-radius: 12px; background: #c71f1f; color: #fff; font-size: 19px; font-weight: 900; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); pointer-events: none; animation: volclign .7s steps(2) infinite; }
+#vol.on { display: block; }
+#vol.police { background: #1b4fd6; animation: none; }
+@keyframes volclign { 50% { background: #7a1010; } }

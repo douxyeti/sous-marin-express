@@ -118,6 +118,7 @@ export class Hands {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
     if (t?.tag?.type === 'tablette' && !this.item) return { text: 'Ouvrir la tablette : inventaire et commande', run: () => g.tablet.open() };
     if (t?.tag?.type === 'pancarte') return { text: g.service.open ? 'Retourner la pancarte : fermer' : 'Retourner la pancarte : ouvrir', run: () => g.service.toggleOpen() };
+    if (t?.tag?.type === 'panique') return { text: g.service.robbery ? 'APPUYER : bouton panique' : 'Bouton panique (en cas de vol)', run: () => g.service.panic() };
     // un client mécontent revenu au comptoir : on choisit comment le satisfaire
     if (t?.customer?.complaint) return { text: 'Régler la plainte du client', run: () => this.askComplaint(t.customer) };
     if (it?.isExtra) {

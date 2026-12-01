@@ -13,6 +13,9 @@ const WEEK = [['Lundi', 0.7], ['Mardi', 0.8], ['Mercredi', 0.9], ['Jeudi', 1.0],
 const BASE_CLIENTS = 7;
 // Jours achalandés : un jour férié tous les 11 jours (presque le double de clients), une semaine de vacances par mois.
 const HOLIDAYS = ['Fête nationale', 'Fête du Travail', 'Action de grâce', 'Congé de Pâques', 'Journée des Patriotes', 'Fête du Canada'];
+const ROB_CHANCE = 1 / 6; // un jour sur six, un voleur se présente
+const ROB_SECONDS = 30; // temps pour appuyer sur le bouton panique
+const ROB_FLOOR = 40; // caisse vidée : l'assurance verse de quoi recommander du stock
 const SPECIAL_MAX = 2; // spéciaux en même temps
 const BUS_CHANCE = 0.25; // un matin sur quatre, un organisme appelle pour un autobus le lendemain
 const BUS_BONUS = 2; // prime par client de l'autobus, si aucun ne repart sans être servi
@@ -198,6 +201,13 @@ export class Service {
     this.specials = Array.isArray(save.specials) ? save.specials : []; // { id, pct, until, sold } : rabais jusqu'au jour `until` compris
     this.bus = save.bus || null; // { day, n, ok, came, left, gone } : visite d'un autobus
     this.spDay = 0; // sous-marins vendus en spécial aujourd'hui
+    this.lastRob = save.lastRob || 0; // jour du dernier vol
+    this.robbery = null; // vol en cours : { group, fig, state, t, cop }
+    this.robAt = -1; // aujourd'hui, le voleur entre après ce nombre de clients (−1 : pas de vol)
+    this.robStat = null; // { stopped } ou { lost } : ce qui s'est passé aujourd'hui
+    this.robEl = document.createElement('div');
+    this.robEl.id = 'vol';
+    document.body.appendChild(this.robEl);
     this.lost = save.lost || null; // { day, n } : clients en moins ce jour-là, à cause des plaintes mal réglées la veille
     // le menu du patron : ses créations, et les sous-marins de départ qu'il a retirés
     this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1,
@@ -250,7 +260,7 @@ export class Service {
   }
   // Tout ce qui est gardé d'une visite à l'autre.
   payload() {
-    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, lost: this.lost, specials: this.specials, bus: this.bus, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, lost: this.lost, lastRob: this.lastRob, specials: this.specials, bus: this.bus, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
       // la journée en cours : les clients présents ne sont pas comptés, ils reviendront après un redémarrage
       prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, plaintes: this.plaintes, spDay: this.spDay, open: this.open } : this.savedProg || null,
       wip: this.wip() };
@@ -376,6 +386,93 @@ export class Service {
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < MENU.length; i++) if ((r -= w[i]) < 0) return MENU[i];
     return MENU[MENU.length - 1];
+  }
+  // ----- vol à la caisse : 30 secondes pour appuyer sur le bouton panique -----
+  startRobbery() {
+    const g = this.game;
+    this.robAt = -1;
+    this.lastRob = this.day;
+    const fig = g.people ? g.people.make('m') : null;
+    const group = fig ? fig.group : makeFigure();
+    group.position.set(DOOR.x, 0, DOOR.z);
+    g.scene.add(group);
+    this.robbery = { group, fig, phase: 0, state: 'vient', t: ROB_SECONDS, cop: null, clock: 0 };
+    fig?.setMood(-1);
+    g.sound?.play('alarme');
+    g.msg('Un homme entre en courant et fonce vers la caisse…');
+    this.save();
+  }
+  // Le bouton panique. Renvoie vrai si la police est appelée.
+  panic(who) {
+    const r = this.robbery, g = this.game;
+    if (!r || (r.state !== 'vient' && r.state !== 'menace')) {
+      if (!who) g.msg(r ? 'La police est déjà en route.' : 'Bouton panique : à utiliser seulement en cas de vol.');
+      return false;
+    }
+    r.state = 'police';
+    const fig = g.people ? g.people.make('m') : null;
+    const group = fig ? fig.group : makeFigure();
+    group.position.set(DOOR.x, 0, DOOR.z);
+    g.scene.add(group);
+    r.cop = { group, fig, phase: 0 };
+    r.wait = 4; // la sirène approche : l'auto-patrouille arrive, puis le policier entre
+    r.siren = 0;
+    group.visible = false;
+    g.msg(`${who ? who + ' a appuyé sur le bouton panique' : 'Bouton panique enfoncé'} : la police arrive !`);
+    return true;
+  }
+  updateRobbery(dt) {
+    const r = this.robbery, g = this.game, el = this.robEl;
+    r.clock += dt;
+    const out = (o) => { o.group.removeFromParent(); o.fig?.dispose(); };
+    if (r.state === 'vient') {
+      if (this.walk(r, REGISTER_X + 0.3, COUNTER_Z, dt)) {
+        r.state = 'menace';
+        r.group.rotation.y = Math.PI;
+        g.sound?.play('alarme');
+        g.msg('VOLEUR : « Donne-moi le contenu de la caisse ! » Appuie sur le bouton panique, sous le comptoir à droite de la caisse.');
+      }
+    } else if (r.state === 'menace') {
+      r.fig?.update(dt, false, 1);
+      r.t -= dt;
+      if (r.t <= 0) {
+        // trop tard : il vide la caisse et se sauve
+        const lost = this.cash;
+        this.book('vol', 'Vol à la caisse', -lost);
+        if (this.cash < ROB_FLOOR) this.book('assurance', 'Assurance (vol)', ROB_FLOOR - this.cash);
+        this.robStat = { lost };
+        r.state = 'fuite';
+        g.sound?.play('decu');
+        g.msg(`Le voleur a vidé la caisse : ${prix(lost)} de perdu. L’assurance te laisse ${prix(ROB_FLOOR)} pour continuer.`);
+        this.save();
+      }
+    } else if (r.state === 'police') {
+      // la sirène approche, l'auto-patrouille se gare devant la vitrine, puis le policier entre et marche jusqu'au voleur
+      r.fig?.update(dt, false, 1);
+      g.world.police?.tick(r.clock);
+      if ((r.wait -= dt) > 0) { if (r.wait < 2) g.world.police?.set(true); }
+      else if (!r.cop.group.visible) { r.cop.group.visible = true; g.world.police?.set(true); }
+      else if (this.walk(r.cop, r.group.position.x - 0.55, r.group.position.z + 0.25, dt)) {
+        r.state = 'arrete';
+        this.robStat = { stopped: true };
+        g.sound?.play('servi');
+        g.msg('Le voleur est arrêté. Ta caisse est intacte.');
+        this.save();
+      }
+    } else if (r.state === 'arrete') {
+      // ils sortent ensemble
+      g.world.police?.tick(r.clock);
+      const a = this.walk(r, DOOR.x, DOOR.z, dt), b = this.walk(r.cop, DOOR.x + 0.4, DOOR.z, dt);
+      if (a && b) { out(r); out(r.cop); g.world.police?.set(false); this.robbery = null; }
+    } else if (r.state === 'fuite') {
+      if (this.walk(r, DOOR.x, DOOR.z, dt * 1.8)) { out(r); this.robbery = null; }
+    }
+    // la sirène hurle tant que la police est là
+    if (this.robbery && (r.state === 'police' || r.state === 'arrete') && (r.siren -= dt) <= 0) { r.siren = 2.5; g.sound?.play('sirene'); }
+    // bandeau : le compte à rebours, bien visible
+    const show = this.robbery && (r.state === 'vient' || r.state === 'menace' || r.state === 'police');
+    el.className = show ? (r.state === 'police' ? 'on police' : 'on') : '';
+    if (show) el.textContent = r.state === 'police' ? 'La police arrive…' : r.state === 'vient' ? 'VOL ! Bouton panique, sous le comptoir à droite de la caisse' : `VOL ! Bouton panique : ${Math.max(0, Math.ceil(r.t))} s`;
   }
   // ----- autobus : un organisme appelle la veille, le patron accepte ou refuse -----
   answerBus(ok) {
@@ -577,6 +674,9 @@ export class Service {
       this.bus = { day: this.day + 1, n: 10 + Math.floor(Math.random() * 9), ok: null };
       extra += ` ☎ Un organisme appelle : un autobus de ${this.bus.n} clients demain. Réponds sur la tablette.`;
     }
+    // un voleur aujourd'hui ? Jamais les deux premiers jours, jamais deux jours de suite.
+    this.robStat = null;
+    this.robAt = this.day >= 3 && this.lastRob < this.day - 1 && Math.random() < ROB_CHANCE ? Math.max(1, Math.floor(this.total * (0.3 + Math.random() * 0.4))) : -1;
     const ev = this.eventOf(this.day);
     if (ev) extra += ` ${ev.name} : journée achalandée.`;
     this.refreshMenus();
@@ -692,6 +792,8 @@ export class Service {
   // Pastilles numérotées affichées au-dessus des clients servis et de leurs sous-marins.
   tags() {
     const out = [];
+    if (this.robbery && this.robbery.state !== 'arrete') out.push({ key: this.robbery, text: 'VOLEUR', small: true, color: '#d2412f', x: this.robbery.group.position.x, y: 1.95, z: this.robbery.group.position.z });
+    if (this.robbery?.cop?.group.visible) out.push({ key: this.robbery.cop, text: 'POLICE', small: true, color: '#1b4fd6', x: this.robbery.cop.group.position.x, y: 1.95, z: this.robbery.cop.group.position.z });
     for (const c of this.complaints) out.push({ key: c, text: '!', color: '#d2412f', x: c.group.position.x, y: 1.93, z: c.group.position.z });
     for (const c of this.atCounter()) {
       out.push({ key: c, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: c.group.position.x, y: 1.93, z: c.group.position.z });
@@ -735,6 +837,13 @@ export class Service {
     // sauvegarde régulière : l'avancement de la journée est toujours à jour
     if ((this.autosave = (this.autosave || 0) + dt) > 4) { this.autosave = 0; this.save(); }
     // arrivées
+    // un vol : tout le monde fige tant que le voleur est là
+    if (this.robAt >= 0 && !this.robbery && this.open && this.spawned >= this.robAt) this.startRobbery();
+    if (this.robbery) {
+      this.updateRobbery(dt);
+      this.drawTicket();
+      return;
+    }
     // l'autobus : vers le milieu de la journée, tout le groupe entre à la file
     const bus = this.bus && this.bus.day === this.day && this.bus.ok ? this.bus : null;
     if (bus && !bus.came && this.open && this.spawned >= Math.floor((this.total - bus.n) * 0.4)) {
@@ -785,7 +894,8 @@ export class Service {
       if (mine) this.selected = mine;
     }
     // ceux dont le sous-marin est emballé (ou déjà servi) passent à la caisse, dans l'ordre où ils sont prêts
-    const ready = this.line.filter((c) => c.slot != null && (c.state === 'paie' || (c.sandwich?.wrapped && !c.queue.length)));
+    // commande double : il vient à la caisse dès qu'un de ses deux sous-marins est emballé, et il y reste jusqu'au deuxième
+    const ready = this.line.filter((c) => c.slot != null && (c.state === 'paie' || c.sandwich?.wrapped || c.sandwich2?.wrapped || (c.state === 'commande' && c.parts.length > 0)));
     for (const c of this.line) c.readyAt = ready.includes(c) ? (c.readyAt ?? this.clock) : null;
     ready.sort((a, b) => a.readyAt - b.readyAt);
     let q = 0;
@@ -1184,7 +1294,7 @@ export class Service {
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
-      tropCher: this.results.filter((r) => r.price).length, plaintesOk: this.plaintes.ok, plaintesKo: this.plaintes.ko, speciaux: this.spDay || 0, bus: busInfo,
+      tropCher: this.results.filter((r) => r.price).length, plaintesOk: this.plaintes.ok, plaintesKo: this.plaintes.ko, vol: this.robStat, speciaux: this.spDay || 0, bus: busInfo,
       ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, salaires, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
@@ -1281,7 +1391,7 @@ export class Service {
       else if (c.queue.length && !s) tip = 'Deux sous-marins : fais-les dans l’ordre que tu veux, ou les deux en même temps. Prends un pain et ouvre-le';
       else if (!s && o.salad) tip = 'Touche la pile de bols à salade, au bout droit du comptoir';
       else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
-      else if (s.wrapped) tip = c.queue.length ? 'Remets-le au client quand tu veux, à sa place au comptoir' : 'Remets-le au client, à la caisse';
+      else if (s.wrapped) tip = c.queue.length ? 'Remets-le au client, à la caisse. Il y attend aussi le deuxième' : 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
       else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';
       else if (o.toasted && t < 0.75) tip = 'Passe-le au four (12 secondes)';

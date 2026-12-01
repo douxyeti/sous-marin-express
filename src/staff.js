@@ -36,6 +36,7 @@ export const TASKS = {
     ['ranger', 'Range les livraisons de biscuits, croustilles, verres et bols', false],
     ['emballer', 'Emballe le sous-marin fermé, s’il est complet, et le remet au client à la caisse', false],
     ['aider', 'Caisse vide et client qui attend depuis 20 secondes : fait sa commande', false],
+    ['panique', 'Appuie sur le bouton panique si un voleur se présente', false],
     ['plaintes', 'Règle les plaintes simples : il s’excuse (petite faute) ou offre un biscuit (faute moyenne)', false],
   ],
   preparation: [
@@ -326,6 +327,14 @@ export class Staff {
       return;
     }
     this.place(e);
+    // un vol : s'il en a la consigne, il appuie sur le bouton panique. Les plus vifs réagissent plus vite.
+    if (svc.robbery?.state === 'menace' && this.can(e, 'panique')) {
+      e.doing = 'cherche le bouton panique';
+      e.panicT = (e.panicT || 0) + dt;
+      if (this.here(e) && e.panicT > 12 / Math.pow(e.def.speed, 1.6)) { e.panicT = 0; svc.panic(e.def.name); }
+      return;
+    }
+    e.panicT = 0;
     // 0. un client mécontent attend : il règle ce qu'il peut, le reste est la décision du patron
     const pl = this.can(e, 'plaintes') && svc.complaints.find((x) => x.complaint.told && !x.complaint.staff && x.complaint.wait > 3);
     if (pl) {

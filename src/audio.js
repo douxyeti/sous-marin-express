@@ -96,6 +96,8 @@ export class Sound {
       case 'servi': this.tone(660, 0.16, { type: 'triangle', gain: 0.2 }); this.tone(880, 0.28, { type: 'triangle', gain: 0.2, at: 0.13 }); break;
       case 'decu': this.tone(330, 0.2, { type: 'triangle', gain: 0.2 }); this.tone(247, 0.4, { type: 'triangle', gain: 0.2, at: 0.17 }); break;
       case 'caisse': this.noise(0.05, { freq: 5000, q: 0.5, gain: 0.14 }); this.tone(1976, 0.12, { gain: 0.16, at: 0.06 }); this.tone(2637, 0.5, { gain: 0.18, at: 0.15 }); break;
+      case 'sirene': for (let i = 0; i < 6; i++) this.tone(i % 2 ? 620 : 880, 0.42, { type: 'sawtooth', gain: 0.17, at: i * 0.42, slide: i % 2 ? 260 : -260 }); break;
+      case 'alarme': for (let i = 0; i < 3; i++) this.tone(196, 0.22, { type: 'square', gain: 0.14, at: i * 0.3 }); break;
       case 'erreur': this.tone(160, 0.2, { type: 'square', gain: 0.1 }); break;
       case 'pas': this.noise(0.05, { freq: 180, gain: 0.07, type: 'lowpass' }); break;
     }
