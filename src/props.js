@@ -62,7 +62,7 @@ export function spawnProps({ scene, physics, T }) {
   cap.translate(0, 0.089, 0);
   const ring = new THREE.CylinderGeometry(0.0205, 0.0205, 0.012, 20);
   ring.translate(0, 0.068, 0);
-  SAUCES.forEach((s, i) => {
+  const makeBottle = (s, i) => {
     const g = new THREE.Group();
     const bm = new THREE.Mesh(
       body,
@@ -78,8 +78,12 @@ export function spawnProps({ scene, physics, T }) {
     g.position.set(1.06 + i * 0.125, 1.03, -0.78);
     scene.add(g);
     const shape = R.ColliderDesc.cylinder(0.105, 0.032).setDensity(520).setFriction(0.8).setRestitution(0.05);
-    out.bottles.push(physics.addBody(g, [shape], { label: 'Sauce ' + s.name.toLowerCase(), kind: 'sauce', sauce: s, hh: 0.107, rad: 0.036 }));
-  });
+    const ent = physics.addBody(g, [shape], { label: 'Sauce ' + s.name.toLowerCase(), kind: 'sauce', sauce: s, hh: 0.107, rad: 0.036 });
+    out.bottles.push(ent);
+    return ent;
+  };
+  SAUCES.forEach(makeBottle);
+  out.addBottle = makeBottle; // les sauces maison du patron s'ajoutent au bout de la rangée
 
   // ----- couteau à pain -----
   const knife = new THREE.Group();

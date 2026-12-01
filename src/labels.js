@@ -80,6 +80,21 @@ export class BinLabels {
     for (const [key, el] of this.tags) if (!seen.has(key)) { el.remove(); this.tags.delete(key); }
   }
 
+  // une sauce maison vient d'être créée (ou retirée) : son étiquette suit
+  addBottle(ent) {
+    const el = document.createElement('span');
+    el.textContent = ent.sauce.name;
+    el.className = 'sauce';
+    this.root.appendChild(el);
+    this.items.push({ el, world: new THREE.Vector3(), shown: false, above: true, ent, lift: 17, product: true });
+  }
+  removeBottle(ent) {
+    const i = this.items.findIndex((it) => it.ent === ent);
+    if (i < 0) return;
+    this.items[i].el.remove();
+    this.items.splice(i, 1);
+  }
+
   update() {
     const cam = this.game.camera, w = innerWidth, h = innerHeight;
     cam.updateMatrixWorld(); // position de la caméra de CETTE image (sinon l'étiquette a une image de retard)

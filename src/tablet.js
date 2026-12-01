@@ -1,5 +1,5 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
-import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS } from './data.js';
+import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS, SAUCES } from './data.js';
 import { BASE_MENU } from './service.js';
 import { CANDIDATES, POSTS, TASKS } from './staff.js';
 
@@ -26,9 +26,13 @@ export class Tablet {
     this.tab = 'inv';
     this.accEl = document.getElementById('tab-accounts');
     this.draft = null; // sous-marin en cours de création ou de modification (onglet Menu)
-    this.accEl.addEventListener('input', (e) => { if (e.target.id === 'm-name' && this.draft) { this.draft.name = e.target.value; this.draft.named = true; } });
+    this.sDraft = null; // sauce en cours de création ou de modification
+    this.accEl.addEventListener('input', (e) => {
+      if (e.target.id === 'm-name' && this.draft) { this.draft.name = e.target.value; this.draft.named = true; }
+      if (e.target.id === 'm-sname' && this.sDraft) { this.sDraft.name = e.target.value; this.sDraft.named = true; }
+    });
     // on écrit un nom : les touches ne doivent pas faire marcher le joueur ni fermer la tablette
-    this.accEl.addEventListener('keydown', (e) => { if (e.target.id === 'm-name') { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
+    this.accEl.addEventListener('keydown', (e) => { if (e.target.id === 'm-name' || e.target.id === 'm-sname') { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
     this.accEl.addEventListener('click', (e) => {
       const mb = e.target.closest('button[data-m]');
       if (mb) { this.menuClick(mb.dataset); return; }
@@ -172,7 +176,7 @@ export class Tablet {
     const used = new Set(MENU.flatMap((m) => Object.keys(m.meats || RECIPES[m.id] || {})));
     const meats = this.byCat('viande');
     const first = meats.find((f) => !used.has(f.id)) || meats[0];
-    return { id: null, name: '', named: false, meats: { [first.id]: 4 }, cheese: null, veg: [], grille: false, price: null };
+    return { id: null, name: '', named: false, meats: { [first.id]: 4 }, cheese: null, sauce: null, veg: [], grille: false, price: null };
   }
   draftName(d) {
     if (d.named) return d.name;
@@ -183,10 +187,30 @@ export class Tablet {
   menuClick(ds) {
     const svc = this.game.service, d = this.draft;
     this.menuNote = '';
+    // ----- sauces maison -----
+    const sd = this.sDraft;
+    if (ds.m === 'snew') { this.sDraft = { id: null, name: '', named: false, mix: ['mayo', 'chipotle'] }; this.render(); return; }
+    if (ds.m === 'sedit') { const s = svc.menu.sauces.find((x) => x.id === ds.id); if (s) this.sDraft = { id: s.id, name: s.name, named: true, mix: [...s.mix] }; this.render(); return; }
+    if (ds.m === 'sdel') { svc.removeSauce(ds.id); this.render(); return; }
+    if (ds.m === 'scancel') { this.sDraft = null; this.render(); return; }
+    if (ds.m === 'smix' && sd) {
+      const i = sd.mix.indexOf(ds.id);
+      if (i >= 0) sd.mix.splice(i, 1);
+      else if (sd.mix.length < 3) sd.mix.push(ds.id);
+      else this.menuNote = 'Trois sauces au plus dans le mélange.';
+      this.render();
+      return;
+    }
+    if (ds.m === 'ssave' && sd) {
+      this.menuNote = svc.saveSauce({ ...sd, name: this.sauceName(sd) });
+      if (!this.menuNote) { this.game.msg(`« ${this.sauceName(sd)} » : la bouteille est au comptoir, avec les autres sauces.`); this.sDraft = null; }
+      this.render();
+      return;
+    }
     if (ds.m === 'new') this.draft = this.newDraft();
     else if (ds.m === 'edit') {
       const it = svc.menu.custom.find((c) => c.id === ds.id);
-      if (it) this.draft = { id: it.id, name: it.name, named: true, meats: { ...it.meats }, cheese: it.cheese, veg: [...it.veg], grille: it.grille, price: svc.priceOf(it, 6) };
+      if (it) this.draft = { id: it.id, name: it.name, named: true, meats: { ...it.meats }, cheese: it.cheese, sauce: it.sauce || null, veg: [...it.veg], grille: it.grille, price: svc.priceOf(it, 6) };
     } else if (ds.m === 'del') this.menuNote = svc.removeSub(ds.id);
     else if (ds.m === 'base') this.menuNote = svc.toggleBase(ds.id);
     else if (ds.m === 'cancel') this.draft = null;
@@ -196,6 +220,7 @@ export class Tablet {
       if (n <= 0) delete d.meats[ds.id];
       else if (n <= 8 && (Number(ds.d) < 0 || total < 12)) d.meats[ds.id] = n;
     } else if (ds.m === 'cheese') d.cheese = ds.id || null;
+    else if (ds.m === 'sauce') d.sauce = ds.id || null;
     else if (ds.m === 'veg') {
       const i = d.veg.indexOf(ds.id);
       if (i >= 0) d.veg.splice(i, 1);
@@ -209,9 +234,33 @@ export class Tablet {
     }
     this.render();
   }
+  // Nom tout trouvé d'une sauce : celui de son mélange.
+  sauceName(sd) {
+    if (sd.named) return sd.name;
+    const COURT = { mayo: 'Mayo', moutarde: 'Moutarde', miel: 'Miel', chipotle: 'Chipotle', ranch: 'Ranch', bbq: 'BBQ', oignon: 'Oignon' };
+    const names = sd.mix.map((id) => COURT[id] || SAUCES.find((s) => s.id === id)?.name.split(' ')[0] || '');
+    return names.length ? (names[0] + names.slice(1).map((n) => '-' + n.toLowerCase()).join('')).slice(0, 26) : 'Sauce maison';
+  }
+  // Couleur du mélange, pour la pastille de la fiche.
+  mixColor(ids) {
+    const mix = ids.map((id) => SAUCES.find((s) => s.id === id)).filter(Boolean);
+    if (!mix.length) return '#888';
+    const avg = (sh) => Math.round(mix.reduce((n, s) => n + ((s.color >> sh) & 255), 0) / mix.length);
+    return `rgb(${avg(16)}, ${avg(8)}, ${avg(0)})`;
+  }
   renderMenu() {
     const svc = this.game.service, d = this.draft, cat = this.game.CATALOG;
     const note = this.menuNote ? `<p class="balance ko">${this.menuNote}</p>` : '';
+    const sd = this.sDraft;
+    if (sd) {
+      let h = `<h3>${sd.id ? 'Modifier ta sauce' : 'Nouvelle sauce'}</h3><label class="mnom">Nom <input id="m-sname" type="text" maxlength="26" autocomplete="off" value="${this.sauceName(sd).replace(/"/g, '')}"></label>`;
+      h += '<h3>Le mélange <small>choisis deux ou trois sauces de base</small></h3><div class="mchips">';
+      for (const s of SAUCES.filter((x) => !x.custom)) h += `<button type="button" data-m="smix" data-id="${s.id}" class="${sd.mix.includes(s.id) ? 'on' : ''}"><i class="pastille" style="background:${this.mixColor([s.id])}"></i>${s.name}</button>`;
+      h += `</div><p class="msauce"><i class="pastille gros" style="background:${this.mixColor(sd.mix)}"></i>La couleur de ta sauce. Elle aura sa propre bouteille au comptoir, et les clients pourront la demander.</p>`;
+      h += `${note}<div class="mfin"><button type="button" class="mgros" data-m="ssave">${sd.id ? 'Enregistrer' : 'Créer la sauce'}</button><button type="button" data-m="scancel">Annuler</button></div>`;
+      this.accEl.innerHTML = h;
+      return;
+    }
     if (!d) {
       const off = new Set(svc.menu.off), full = svc.menu.custom.length >= MAX_CREATIONS;
       let html = '<p class="aide">Les sous-marins que tes clients peuvent commander. Crée les tiens avec les ingrédients du comptoir.</p>';
@@ -225,6 +274,12 @@ export class Tablet {
         const gone = off.has(it.id);
         html += `<tr class="${gone ? 'retire' : ''}"><td><b>${it.name}</b><br><small>${it.desc}${gone ? ' · retiré du menu' : ''}</small></td><td>${prix(svc.priceOf(it, 6))}</td><td class="mact"><button type="button" data-m="base" data-id="${it.id}">${gone ? 'Remettre' : 'Retirer'}</button></td></tr>`;
       }
+      html += '</table><h3>Tes sauces maison</h3>';
+      const sfull = svc.menu.sauces.length >= 3;
+      html += `<button type="button" class="mgros" data-m="snew"${sfull ? ' disabled' : ''}>+ Créer une sauce</button><table>`;
+      for (const s of svc.menu.sauces)
+        html += `<tr><td><i class="pastille" style="background:${this.mixColor([s.id])}"></i><b>${s.name}</b><br><small>${s.mix.map((id) => SAUCES.find((x) => x.id === id)?.name.toLowerCase()).join(' + ')}</small></td><td></td><td class="mact"><button type="button" data-m="sedit" data-id="${s.id}">Modifier</button><button type="button" data-m="sdel" data-id="${s.id}">Supprimer</button></td></tr>`;
+      if (!svc.menu.sauces.length) html += '<tr><td colspan="3">Aucune pour le moment. Trois au plus.</td></tr>';
       this.accEl.innerHTML = html + '</table>';
       return;
     }
@@ -239,6 +294,8 @@ export class Tablet {
     }
     html += '</div><h3>Fromage</h3><div class="mchips">' + chip('cheese', '', 'Au choix du client', !d.cheese);
     for (const f of this.byCat('fromage')) html += chip('cheese', f.id, f.name, d.cheese === f.id);
+    html += '</div><h3>Sauce</h3><div class="mchips">' + chip('sauce', '', 'Au choix du client', !d.sauce);
+    for (const s of SAUCES) html += chip('sauce', s.id, s.name, d.sauce === s.id);
     html += '</div><h3>Légumes de la recette <small>le client ajoute ensuite les siens</small></h3><div class="mchips">';
     for (const id of Object.keys(VEG_PORTION)) html += chip('veg', id, cat[id].name, d.veg.includes(id));
     html += '</div><h3>Cuisson</h3><div class="mchips">' + chip('grille', '0', 'Froid d’habitude', !d.grille) + chip('grille', '1', 'Grillé d’habitude', d.grille) + '</div>';

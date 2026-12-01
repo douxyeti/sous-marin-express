@@ -674,3 +674,8 @@ body:not(.small-screen) #ticket.duo { width: min(600px, 72vw); }
 body.small-screen #ticket.duo.open { width: min(600px, 44vw); } /* sans couvrir le bouton pause, au centre */
 body.small-screen #ticket.duo:not(.open) .duo { display: none; }
 body.small-screen #ticket:not(.open) ul.avec { display: none; }
+
+/* sauces maison : pastille de couleur */
+#tab-accounts .pastille { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); vertical-align: -2px; }
+#tab-accounts .pastille.gros { width: 34px; height: 34px; margin-right: 10px; vertical-align: middle; }
+#tab-accounts .msauce { display: flex; align-items: center; margin: 12px 0 0; font-size: 13px; }

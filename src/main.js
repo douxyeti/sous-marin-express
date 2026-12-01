@@ -267,6 +267,7 @@ async function boot() {
   game.quality = quality;
   game.staff = new Staff(game);
   const binLabels = new BinLabels(game);
+  game.labels = binLabels;
   player.onTap = (x, y) => hands.tap(x, y);
   player.onPress = (x, y) => hands.press(x, y);
   player.onDrag = (x, y) => hands.dragTo(x, y);

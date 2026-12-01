@@ -1,8 +1,17 @@
 {
-  "version": 56,
+  "version": 57,
   "date": "2026-11-30",
-  "notes": "Spéciaux, jours fériés, autobus, employés à temps partiel et sur appel, billet double côte à côte.",
+  "notes": "Le four s’arrête tout seul à la cuisson parfaite. Invente tes propres sauces.",
   "history": [
+    {
+      "v": 57,
+      "items": [
+        "Four : il s’arrête tout seul quand c’est grillé à point, sonne, et garde le sous-marin au chaud. Tu peux aller faire autre chose, il ne brûle plus.",
+        "Billet : la ligne de cuisson dit le vrai état (pas encore assez, trop grillé, brûlé).",
+        "Sauces maison (tablette, onglet Menu) : mélange deux ou trois sauces, donne-lui un nom. Sa bouteille apparaît au comptoir et les clients la demandent. Trois au plus.",
+        "Tes sous-marins peuvent imposer une sauce, la tienne ou une autre."
+      ]
+    },
     {
       "v": 56,
       "items": [

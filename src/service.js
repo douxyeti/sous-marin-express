@@ -107,7 +107,9 @@ function makeOrder(day, svc, forced, plain) {
   const own = (item.veg || []).filter((id) => id in VEG_PORTION);
   const vegIds = [...own, ...Object.keys(VEG_PORTION).filter((id) => !own.includes(id)).sort(() => Math.random() - 0.5)];
   const nVeg = Math.max(own.length, item.id === 'jardinier' ? 5 : Math.min(5, 2 + Math.floor(Math.random() * 2) + (day > 2 ? 1 : 0)));
-  const sauces = [...SAUCES].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.15 ? 0 : Math.random() < 0.8 ? 1 : 2);
+  // une création du patron peut imposer sa sauce ; sinon le client en choisit zéro, une ou deux
+  const sienne = item.sauce && SAUCES.find((s) => s.id === item.sauce);
+  const sauces = sienne ? [sienne] : [...SAUCES].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.15 ? 0 : Math.random() < 0.8 ? 1 : 2);
   // une fois sur trois, un assaisonnement en plus (sel, poivre, origan ou parmesan)
   if (Math.random() < 0.35) sauces.push(pickOne(CONDIMENTS));
   // une fois sur deux, un à trois accompagnements
@@ -198,8 +200,10 @@ export class Service {
     this.spDay = 0; // sous-marins vendus en spécial aujourd'hui
     this.lost = save.lost || null; // { day, n } : clients en moins ce jour-là, à cause des plaintes mal réglées la veille
     // le menu du patron : ses créations, et les sous-marins de départ qu'il a retirés
-    this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1 };
+    this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1,
+      sauces: Array.isArray(save.menu?.sauces) ? save.menu.sauces : [], nextSauce: save.menu?.nextSauce || 1 }; // sauces : { id, name, color, cap, mix, custom }
     this.applyMenu();
+    this.applySauces();
     this.savedCrates = save.crates || [];
     this.savedPrep = save.prep || null; // planche et bacs préparés // caisses livrées mais pas encore vidées
     // journal comptable : repris de la sauvegarde, sinon ouvert avec la caisse actuelle
@@ -409,6 +413,53 @@ export class Service {
     for (const c of this.menu.custom) { RECIPES[c.id] = c.meats; MENU.push(c); }
     this.specials = this.specials.filter((s) => MENU.some((m) => m.id === s.id)); // un sous-marin retiré n'est plus en spécial
   }
+  // ----- sauces maison : un mélange de deux ou trois sauces de base, dans sa propre bouteille -----
+  // Remet sur le comptoir (et dans la liste des sauces que les clients demandent) les sauces du patron.
+  applySauces() {
+    const g = this.game, props = g.props;
+    for (let i = SAUCES.length - 1; i >= 0; i--) if (SAUCES[i].custom) SAUCES.splice(i, 1);
+    const base = SAUCES.length;
+    for (const ent of this.sauceEnts || []) {
+      if (g.hands?.held === ent) g.hands.letGo();
+      g.labels?.removeBottle(ent);
+      const i = props.bottles.indexOf(ent);
+      if (i >= 0) props.bottles.splice(i, 1);
+      g.physics.remove(ent);
+    }
+    this.sauceEnts = this.menu.sauces.map((s, k) => {
+      SAUCES.push(s);
+      const ent = props.addBottle(s, base + k);
+      g.labels?.addBottle(ent);
+      return ent;
+    });
+  }
+  // `d` : { id, name, mix: [ids des sauces de base] }. Renvoie un message d'erreur, ou rien.
+  saveSauce(d) {
+    const name = String(d.name || '').replace(/[<>&"]/g, '').trim().slice(0, 26);
+    const mix = (d.mix || []).map((id) => SAUCES.find((s) => s.id === id && !s.custom)).filter(Boolean);
+    if (!name) return 'Donne un nom à ta sauce.';
+    if (mix.length < 2 || mix.length > 3) return 'Mélange deux ou trois sauces.';
+    if (SAUCES.some((s) => s.id !== d.id && s.name.toLowerCase() === name.toLowerCase())) return 'Ce nom de sauce existe déjà.';
+    let it = this.menu.sauces.find((s) => s.id === d.id);
+    if (!it) {
+      if (this.menu.sauces.length >= 3) return 'Pas plus de 3 sauces maison.';
+      it = { id: 'maison' + this.menu.nextSauce++, custom: true };
+      this.menu.sauces.push(it);
+    }
+    // la couleur : la moyenne des sauces mélangées ; le bouchon, la même en plus foncé
+    const avg = (sh) => Math.round(mix.reduce((n, s) => n + ((s.color >> sh) & 255), 0) / mix.length);
+    const [r, v, b] = [avg(16), avg(8), avg(0)];
+    Object.assign(it, { name, mix: mix.map((s) => s.id), color: (r << 16) | (v << 8) | b, cap: (Math.round(r * 0.6) << 16) | (Math.round(v * 0.6) << 8) | Math.round(b * 0.6) });
+    this.applySauces();
+    this.save();
+    return '';
+  }
+  removeSauce(id) {
+    this.menu.sauces = this.menu.sauces.filter((s) => s.id !== id);
+    for (const c of this.menu.custom) if (c.sauce === id) c.sauce = null; // les créations qui l'imposaient redeviennent « au choix »
+    this.applySauces();
+    this.save();
+  }
   // Crée ou modifie une création. `d` : { id, name, meats, cheese, veg, grille, price, fair }. Renvoie un message d'erreur, ou rien.
   saveSub(d) {
     const name = String(d.name || '').replace(/[<>&"]/g, '').trim().slice(0, 24);
@@ -423,12 +474,14 @@ export class Service {
       it = { id: 'perso' + this.menu.next++, custom: true };
       this.menu.custom.push(it);
     }
+    const sauce = SAUCES.find((s) => s.id === d.sauce) || null;
     const parts = [...Object.keys(meats), ...(d.cheese ? [d.cheese] : []), ...veg].map((id) => this.names[id].toLowerCase());
+    if (sauce) parts.push('sauce ' + sauce.name.toLowerCase());
     // la description tient sur une ligne du tableau : on arrête la liste à un mot entier
     let desc = '';
     for (const p of parts) { if (desc && (desc + ', ' + p).length > 44) { desc += '…'; break; } desc += (desc ? ', ' : '') + p; }
     // p6 et p12 : le juste prix, celui que les clients trouvent normal. Le prix demandé, lui, est dans this.prices.
-    Object.assign(it, { name, desc: desc[0].toUpperCase() + desc.slice(1), meats, cheese: d.cheese || null, veg, grille: !!d.grille, p6: d.fair, p12: Math.round(d.fair * 1.57 * 100) / 100 });
+    Object.assign(it, { name, desc: desc[0].toUpperCase() + desc.slice(1), meats, cheese: d.cheese || null, sauce: sauce ? sauce.id : null, veg, grille: !!d.grille, p6: d.fair, p12: Math.round(d.fair * 1.57 * 100) / 100 });
     this.prices[it.id] = Math.max(1, Math.min(30, Math.round(d.price * 4) / 4));
     this.sales[it.id] = { v: 0, r: 0 };
     this.applyMenu();
@@ -1210,7 +1263,7 @@ export class Service {
           h += row(have >= need && have <= need * (o.salad ? 3 : 1.6), `${this.names[id]}${rup(id)} <b>${have}/${need}</b>`);
         }
         const t = sum?.grillage || 0;
-        if (!o.salad) h += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
+        if (!o.salad) h += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? (t > 1.5 ? 'Grillé — BRÛLÉ, à refaire' : t > 1.2 ? 'Grillé — trop grillé' : t >= 0.3 && t < 0.75 ? 'Grillé — pas encore assez' : 'Grillé') : t >= 0.15 ? 'Non grillé — il a été grillé' : 'Non grillé');
         for (const sc of o.sauces) h += row((sum?.sauces[sc.id] || 0) >= o.sauceMin, sc.shaker ? sc.name : `Sauce ${sc.name.toLowerCase()}`);
         if (!o.sauces.length) h += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
         return h + row(!!s?.wrapped, o.salad ? 'Couvercle mis, remis au client' : 'Emballé, remis au client');

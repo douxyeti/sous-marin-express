@@ -66,11 +66,16 @@ export class Oven {
       this.angle = goal > this.angle ? Math.min(goal, this.angle + dt * 4) : Math.max(goal, this.angle - dt * 4);
       this.door.rotation.x = this.angle;
     }
-    const on = this.running;
+    // le four chauffe jusqu'à « grillé à point », puis s'arrête tout seul et garde le sous-marin au chaud :
+    // on peut aller faire autre chose, il ne brûle pas
+    const on = this.running && this.sandwich.toast < 1;
     if (on) {
       const before = this.sandwich.toast;
-      this.sandwich.setToast(before + dt / TOAST_SECONDS);
-      if (before < 1 && this.sandwich.toast >= 1) this.game.sound?.play('ding'); // grillé à point
+      this.sandwich.setToast(Math.min(1, before + dt / TOAST_SECONDS));
+      if (this.sandwich.toast >= 1) {
+        this.game.sound?.play('ding'); // grillé à point
+        this.game.msg?.('Le four a sonné : grillé à point. Il reste au chaud, sors-le quand tu veux.');
+      }
     }
     this.game.sound?.oven(this.heat);
     this.heat += ((on ? 1 : 0) - this.heat) * (1 - Math.exp(-3 * dt));
@@ -92,7 +97,7 @@ export class Oven {
       else {
         const over = Math.floor((s.toast - 1) * TOAST_SECONDS);
         text = over < 2 ? 'PRÊT' : '+0:' + String(over).padStart(2, '0');
-        col = s.toast > 1.2 ? '#ff4a3a' : '#ffd23a';
+        col = s.toast > 1.2 ? '#ff4a3a' : over < 2 ? '#3dff8a' : '#ffd23a';
       }
     }
     if (text + col === this.shown) return;
