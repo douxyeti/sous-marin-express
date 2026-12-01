@@ -67,7 +67,7 @@ export class Staff {
     const svc = this.game.service, c = s.owner;
     if (!c || !svc.line.includes(c) || c.order.only) return false;
     const out = svc.shortages(c).map((id) => (svc.names[id] || '').toLowerCase()).filter(Boolean);
-    return !evaluate(c.order, s.summary(), svc.names).notes.some((n) => /^(Il manque|Pas assez|Pas grillé|Mauvais)/.test(n) && !out.some((name) => n.toLowerCase().includes(name)));
+    return !evaluate(svc.orderOf(c, s), s.summary(), svc.names).notes.some((n) => /^(Il manque|Pas assez|Pas grillé|Mauvais)/.test(n) && !out.some((name) => n.toLowerCase().includes(name)));
   }
 
   // ----- gestion -----

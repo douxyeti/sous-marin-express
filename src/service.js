@@ -513,11 +513,40 @@ export class Service {
 
   // Un pain vient d'être ouvert : il devient le sous-marin du billet choisi (ou du premier client sans sous-marin).
   assign(s) {
-    const c = this.freeFor(!!s.bowl);
+    const bowl = !!s.bowl;
+    let c = this.freeFor(bowl);
+    if (c) {
+      // commande double : si ce pain est celui du deuxième sous-marin (et pas du premier), le billet commence par celui-là
+      if (c.queue.length && !this.fits(c.order, s) && this.fits(c.queue[0], s)) this.swapOrder(c);
+      c.sandwich = s;
+      s.owner = c;
+      return c;
+    }
+    // commande double : le premier est déjà en route, celui-ci est le deuxième du même client
+    const second = (x) => x && x.slot != null && x.state === 'commande' && !x.worker && x.queue.length && !x.sandwich2 && !!x.queue[0].salad === bowl;
+    c = second(this.selected) ? this.selected : this.atCounter().find(second);
     if (!c) return null;
-    c.sandwich = s;
+    c.sandwich2 = s;
     s.owner = c;
     return c;
+  }
+  // Ce pain (ou ce bol) est-il celui que cette commande demande ?
+  fits(o, s) {
+    if (!!o.salad !== !!s.bowl) return false;
+    if (s.bowl) return true;
+    const sum = s.summary();
+    return sum.pain === o.bread.id && sum.taille === o.size;
+  }
+  // Commande double : le sous-marin en attente passe devant, l'autre attend. Les accompagnements suivent le billet du moment.
+  swapOrder(c, k = 0) {
+    const cur = c.order, next = c.queue[k];
+    Object.assign(next, { sides: cur.sides, trio: cur.trio, here: cur.here });
+    c.queue[k] = cur;
+    c.order = next;
+  }
+  // La commande que ce sous-marin doit remplir, chez son client.
+  orderOf(c, s) {
+    return s === c.sandwich2 && c.queue.length ? c.queue[0] : c.order;
   }
 
   // Pastilles numérotées affichées au-dessus des clients servis et de leurs sous-marins.
@@ -527,7 +556,7 @@ export class Service {
     for (const c of this.atCounter()) {
       out.push({ key: c, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: c.group.position.x, y: 1.93, z: c.group.position.z });
       const s = c.sandwich;
-      if (s && !s.ent.dead) out.push({ key: s, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: s.group.position.x, y: s.group.position.y + 0.13, z: s.group.position.z });
+      for (const x of [s, c.sandwich2]) if (x && !x.ent.dead) out.push({ key: x, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: x.group.position.x, y: x.group.position.y + 0.13, z: x.group.position.z });
     }
     return out;
   }
@@ -586,7 +615,20 @@ export class Service {
         this.game.msg(`Client ${c.slot + 1} : « Juste ${c.order.sides[0].key === 'chips' ? 'des croustilles' : c.order.sides[0].key === 'verres' ? 'un breuvage' : 'un ' + c.order.label.toLowerCase()}, s’il vous plaît. » Il attend à la caisse.`);
       }
     }
-    for (const c of this.line) if (c.sandwich?.ent.dead) c.sandwich = null; // sous-marin jeté
+    for (const c of this.line) {
+      if (c.sandwich?.ent.dead) c.sandwich = null; // sous-marin jeté
+      if (c.sandwich2?.ent.dead) c.sandwich2 = null;
+      // commande double : il ne reste que le deuxième en route, il devient le sous-marin du moment
+      if (!c.sandwich && c.sandwich2 && c.queue.length) { this.swapOrder(c); c.sandwich = c.sandwich2; c.sandwich2 = null; }
+      else if (c.sandwich2 && !c.queue.length) { c.sandwich2.owner = null; c.sandwich2 = null; }
+    }
+    // un sous-marin sans client (ouvert avant son tour, ou son client est parti) va au client qui en attend un
+    for (const s of this.game.sandwiches) {
+      if (s.ent.dead) continue;
+      const o = s.owner;
+      if (o && (!this.line.includes(o) || (o.sandwich !== s && o.sandwich2 !== s))) s.owner = null;
+      if (!s.owner) this.assign(s);
+    }
     if (!this.active || this.active.slot == null)
       this.selected = this.line.find((c) => c.slot != null && c.state === 'commande' && !c.worker) || this.line.find((c) => c.slot != null && c.state === 'commande') || this.line.find((c) => c.slot != null) || null;
     // un employé vient de prendre mon client : mon billet passe au client libre suivant
@@ -697,6 +739,7 @@ export class Service {
     c.fig?.setMood(-1);
     this.line.splice(this.line.indexOf(c), 1);
     if (c.sandwich) c.sandwich.owner = null;
+    if (c.sandwich2) { c.sandwich2.owner = null; c.sandwich2 = null; }
     this.leaving.push(c);
     this.results.push({ score: 0, left: true });
     this.game.sound?.play('decu');
@@ -709,8 +752,22 @@ export class Service {
   }
   serve(c, sandwich) {
     // le sous-marin remis devient celui de ce client, même si c'était celui d'un autre billet
-    for (const o of this.line) if (o.sandwich === sandwich && o !== c) o.sandwich = null;
+    for (const o of this.line) {
+      if (o.sandwich === sandwich && o !== c) o.sandwich = null;
+      if (o.sandwich2 === sandwich && o !== c) o.sandwich2 = null;
+    }
+    // commande double : on peut remettre les deux sous-marins dans l'ordre qu'on veut. Celui-ci est comparé aux
+    // deux commandes, et compté pour celle qu'il remplit le mieux.
+    if (c.queue.length) {
+      const sum0 = sandwich.summary(), note = (o) => evaluate(o, sum0, this.names).score;
+      let best = -1, top = note(c.order);
+      c.queue.forEach((q, i) => { const n = note(q); if (n > top) { top = n; best = i; } });
+      if (best >= 0) this.swapOrder(c, best);
+    }
+    // l'autre sous-marin du client, s'il est déjà en route, reste le sien pour la commande suivante
+    const keep = [c.sandwich, c.sandwich2].find((x) => x && x !== sandwich && !x.ent.dead) || null;
     c.sandwich = sandwich;
+    c.sandwich2 = null;
     const res = evaluate(c.order, sandwich.summary(), this.names);
     const speed = Math.max(0, c.patience / c.patienceMax);
     res.tip = res.score >= 60 ? +(c.order.price * 0.25 * ((res.score - 60) / 40) * (0.5 + 0.5 * speed)).toFixed(2) : 0;
@@ -735,10 +792,12 @@ export class Service {
       const next = c.queue.shift();
       Object.assign(next, { sides: c.order.sides, trio: c.order.trio, here: c.order.here });
       c.order = next;
+      c.sandwich = keep;
       c.orderedAt = this.clock;
       g.msg(`Premier remis : ${res.score} %. Il lui en faut un deuxième : ${say(next)}.`);
       return res;
     }
+    if (keep) keep.owner = null;
     let all = res;
     if (c.parts.length > 1) {
       // la note de la commande : la moyenne des sous-marins, les pourboires additionnés
@@ -1025,22 +1084,32 @@ export class Service {
       const titre = (x) => (x.salad ? x.label : `${x.item.name} ${x.size} po`);
       if (nSubs > 1) {
         c.parts.forEach((p, i) => { html += `<p class="part done">✓ Sous-marin ${i + 1} de ${nSubs} : ${titre(p.order)} — remis (${p.res.score} %)</p>`; });
-        html += `<p class="part now">➜ Sous-marin ${c.parts.length + 1} de ${nSubs} : <b>${titre(o)}</b> — à faire maintenant</p>`;
+        html += `<p class="part now">➜ Sous-marin ${c.parts.length + 1} de ${nSubs} : <b>${titre(o)}</b></p>`;
       }
-      html += '<ul>';
       const out = this.shortages(c);
-      html += o.salad
-        ? row(sum && sum.pain === 'bol', `Bol à salade${out.includes('x_bols') ? ' — RUPTURE' : ''}`)
-        : row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}${out.includes('pain_' + o.bread.id) ? ' — RUPTURE' : ''}`);
-      for (const [id, need] of Object.entries(o.needs)) {
-        const have = sum?.morceaux[id] || 0;
-        html += row(have >= need && have <= need * (o.salad ? 3 : 1.6), `${this.names[id]}${out.includes(id) ? ' — RUPTURE' : ''} <b>${have}/${need}</b>`);
-      }
+      // La liste d'un sous-marin, avec ses propres compteurs. `miss` reçoit ce qui lui manque encore.
+      const list = (o, s, miss, cur) => {
+        const sum = s ? s.summary() : null;
+        const row = (ok, text) => {
+          if (!ok) miss.push(text.split('<b>').join(' ').split('</b>').join(''));
+          return `<li class="${ok ? 'ok' : ''}">${text}</li>`;
+        };
+        const rup = (id) => (cur && out.includes(id) ? ' — RUPTURE' : '');
+        let h = o.salad
+          ? row(sum && sum.pain === 'bol', `Bol à salade${rup('x_bols')}`)
+          : row(sum && sum.pain === o.bread.id && sum.taille === o.size, `Pain ${o.bread.name.toLowerCase()}, ${o.size} po${rup('pain_' + o.bread.id)}`);
+        for (const [id, need] of Object.entries(o.needs)) {
+          const have = sum?.morceaux[id] || 0;
+          h += row(have >= need && have <= need * (o.salad ? 3 : 1.6), `${this.names[id]}${rup(id)} <b>${have}/${need}</b>`);
+        }
+        const t = sum?.grillage || 0;
+        if (!o.salad) h += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
+        for (const sc of o.sauces) h += row((sum?.sauces[sc.id] || 0) >= o.sauceMin, sc.shaker ? sc.name : `Sauce ${sc.name.toLowerCase()}`);
+        if (!o.sauces.length) h += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
+        return h + row(!!s?.wrapped, o.salad ? 'Couvercle mis, remis au client' : 'Emballé, remis au client');
+      };
+      html += '<ul>' + list(o, s, rest, true);
       const t = sum?.grillage || 0;
-      if (!o.salad) html += row(o.toasted ? t >= 0.75 && t <= 1.2 : t < 0.15, o.toasted ? 'Grillé' : 'Non grillé');
-      for (const sc of o.sauces) html += row((sum?.sauces[sc.id] || 0) >= o.sauceMin, sc.shaker ? sc.name : `Sauce ${sc.name.toLowerCase()}`);
-      if (!o.sauces.length) html += row(sum && !Object.keys(sum.sauces).length, 'Sans sauce');
-      html += row(!!s?.wrapped, o.salad ? 'Couvercle mis, remis au client' : 'Emballé, remis au client');
       for (const sd of o.sides) html += row((c.given[sd.key] || 0) >= 1, `${sd.name} (${o.trio ? 'trio, ' : ''}à la caisse)`);
       // prochaine étape, pour guider
       const done = (id) => (sum?.morceaux[id] || 0) >= o.needs[id];
@@ -1050,7 +1119,7 @@ export class Service {
       if (c.worker) tip = `${c.worker.def.name} s’en occupe`;
       else if (!s && o.salad) tip = 'Touche la pile de bols à salade, au bout droit du comptoir';
       else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
-      else if (s.wrapped) tip = 'Remets-le au client, à la caisse';
+      else if (s.wrapped) tip = c.queue.length ? 'Remets-le au client, à sa place au comptoir. Puis fais le suivant' : 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
       else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';
       else if (o.toasted && t < 0.75) tip = 'Passe-le au four (12 secondes)';
@@ -1058,18 +1127,14 @@ export class Service {
       else if (o.sauces.some((sc) => (sum.sauces[sc.id] || 0) < o.sauceMin)) tip = o.sauces.some((sc) => sc.shaker && (sum.sauces[sc.id] || 0) < o.sauceMin) ? 'Presse la sauce, secoue l’assaisonnement' : 'Presse la sauce en filet';
       else tip = o.salad ? 'Prends le bol, puis touche la pile de bols pour mettre le couvercle' : 'Ferme le dessus du pain';
       // le sous-marin suivant de la commande : sa propre liste, à part, pour ne pas mêler les ingrédients
-      let suite = '';
+      let suite = '', rests = '';
       c.queue.forEach((q, i) => {
-        suite += `<p class="part next">Sous-marin ${c.parts.length + 2 + i} de ${nSubs} : <b>${titre(q)}</b> — ensuite</p><ul class="next">`;
-        suite += `<li>${q.salad ? 'Bol à salade' : 'Pain ' + q.bread.name.toLowerCase()}</li>`;
-        for (const [id, need] of Object.entries(q.needs)) suite += `<li>${this.names[id]} <b>${need}</b></li>`;
-        if (!q.salad) suite += `<li>${q.toasted ? 'Grillé' : 'Non grillé'}</li>`;
-        for (const sc of q.sauces) suite += `<li>${sc.shaker ? sc.name : 'Sauce ' + sc.name.toLowerCase()}</li>`;
-        if (!q.sauces.length) suite += '<li>Sans sauce</li>';
-        suite += '</ul>';
+        const n = c.parts.length + 2 + i, s2 = i === 0 ? c.sandwich2 : null, miss = [];
+        suite += `<p class="part next${s2 ? ' live' : ''}">Sous-marin ${n} de ${nSubs} : <b>${titre(q)}</b> — ${s2 ? 'commencé aussi' : 'ensuite'}</p><ul class="next${s2 ? ' live' : ''}">${list(q, s2, miss, false)}</ul>`;
+        rests += `<p class="rest">N° ${n} de ${nSubs}, ${titre(q)} — ${s2 ? miss.join(' · ') || 'Tout y est' : 'à faire ensuite'}</p>`;
       });
-      const quel = nSubs > 1 ? `N° ${c.parts.length + 1} de ${nSubs} — ` : '';
-      html += `</ul>${suite}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p><p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
+      const quel = nSubs > 1 ? `N° ${c.parts.length + 1} de ${nSubs}, ${titre(o)} — ` : '';
+      html += `</ul>${suite}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p>${rests}<p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
     html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
     if (html !== this.ticketHtml) {

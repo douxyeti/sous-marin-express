@@ -644,3 +644,11 @@ html, body { touch-action: manipulation; }
 #tab-accounts .mfin { display: flex; align-items: center; gap: 4px; margin-top: 12px; }
 #tab-accounts .mfin .mgros { flex: 1; margin: 0; }
 #tablet[data-tab="menu"] #tab-forecast { display: none; } /* toute la hauteur pour la fiche */
+
+/* billet déplié sur petit écran : il défile au doigt, rien n'est coupé (commande de deux sous-marins) */
+body.small-screen #ticket.open { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; }
+/* deuxième sous-marin déjà commencé : sa liste a ses propres coches */
+#ticket .part.next.live { opacity: 1; background: rgba(231, 181, 60, .12); border-left-color: #e7b53c; }
+#ticket ul.next.live { opacity: 1; }
+#ticket ul.next.live li::before { content: "○"; }
+#ticket ul.next.live li.ok::before { content: "✓"; }
