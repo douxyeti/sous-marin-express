@@ -242,8 +242,12 @@ export class Service {
     this.ticketEl.addEventListener('click', (e) => {
       const chip = e.target.closest('button[data-slot]');
       if (chip) this.select(this.line.find((c) => c.slot === Number(chip.dataset.slot)));
+      // le titre replie tout le billet en une simple barre, comme un accordéon, pour dégager la vue ; un toucher le rouvre
+      else if (this.ticketEl.classList.contains('plie') || e.target.closest('h2')) this.ticketEl.classList.toggle('plie');
       else this.ticketEl.classList.toggle('open');
     });
+    // clavier (souris verrouillée) : B replie ou rouvre le billet
+    addEventListener('keydown', (e) => { if (e.code === 'KeyB' && this.running && !e.repeat && !/INPUT|TEXTAREA/.test(e.target.tagName || '')) this.ticketEl.classList.toggle('plie'); });
     // Tab : passer au billet suivant (souris verrouillée)
     addEventListener('keydown', (e) => {
       if (e.code !== 'Tab' || !this.running) return;
@@ -1421,7 +1425,7 @@ export class Service {
       const quel = nSubs > 1 ? `N° ${c.parts.length + 1} de ${nSubs}, ${titre(o)} — ` : '';
       html += `</ul>${c.queue.length ? '</div>' : ''}${suite}${c.queue.length ? '</div>' : ''}${avec ? `<ul class="avec">${avec}</ul>` : ''}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p>${rests}<p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
-    html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
+    html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier · le titre : tout fermer' : '▾ toucher pour voir la commande · le titre : tout fermer'}</p>`;
     if (html !== this.ticketHtml) {
       this.ticketHtml = html;
       this.ticketEl.innerHTML = html;

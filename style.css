@@ -685,3 +685,12 @@ body.small-screen #ticket:not(.open) ul.avec { display: none; }
 #vol.on { display: block; }
 #vol.police { background: #1b4fd6; animation: none; }
 @keyframes volclign { 50% { background: #7a1010; } }
+
+/* billet en accordéon : toucher le titre le replie en une barre, pour voir le fond du restaurant */
+#ticket h2 { position: relative; padding-right: 30px; cursor: pointer; }
+#ticket h2::after { content: "▴"; position: absolute; right: 0; top: -2px; width: 24px; height: 24px; border-radius: 50%; background: rgba(42, 38, 35, .12); color: #2a2623; font-size: 13px; line-height: 24px; text-align: center; }
+#ticket.plie h2::after { content: "▾"; }
+#ticket.plie { width: auto !important; max-width: min(330px, 60vw); padding-top: 7px; padding-bottom: 7px; overflow: hidden; }
+#ticket.plie > *:not(h2):not(.chips) { display: none !important; }
+#ticket.plie h2 { margin: 0; }
+#ticket.plie .chips { margin-bottom: 5px; }

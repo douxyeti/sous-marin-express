@@ -1,8 +1,15 @@
 {
-  "version": 60,
+  "version": 61,
   "date": "2026-11-30",
-  "notes": "Un deuxième support à sauces sur le comptoir : sept sauces maison.",
+  "notes": "Le billet se replie en une barre, comme un accordéon.",
   "history": [
+    {
+      "v": 61,
+      "items": [
+        "Billet de commande : touche son titre pour le replier en une simple barre et voir le fond du restaurant. Touche la barre pour le rouvrir.",
+        "Au clavier : la touche B replie ou rouvre le billet."
+      ]
+    },
     {
       "v": 60,
       "items": [
