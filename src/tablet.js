@@ -1,6 +1,6 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
-import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS, SAUCES } from './data.js';
-import { BASE_MENU } from './service.js';
+import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS, SAUCES, SAUCE_BASES, SAUCE_INGREDIENTS } from './data.js';
+import { BASE_MENU, mixColor } from './service.js';
 import { CANDIDATES, POSTS, TASKS } from './staff.js';
 
 export const CASE_SIZE = 20; // morceaux par caisse
@@ -189,15 +189,16 @@ export class Tablet {
     this.menuNote = '';
     // ----- sauces maison -----
     const sd = this.sDraft;
-    if (ds.m === 'snew') { this.sDraft = { id: null, name: '', named: false, mix: ['mayo', 'chipotle'] }; this.render(); return; }
-    if (ds.m === 'sedit') { const s = svc.menu.sauces.find((x) => x.id === ds.id); if (s) this.sDraft = { id: s.id, name: s.name, named: true, mix: [...s.mix] }; this.render(); return; }
+    if (ds.m === 'snew') { this.sDraft = { id: null, name: '', named: false, base: 'b_mayo', ing: ['i_ail'] }; this.render(); return; }
+    if (ds.m === 'sedit') { const s = svc.menu.sauces.find((x) => x.id === ds.id); if (s) this.sDraft = { id: s.id, name: s.name, named: true, base: s.base || 'b_mayo', ing: [...(s.ing || [])] }; this.render(); return; }
+    if (ds.m === 'sbase' && sd) { sd.base = ds.id; this.render(); return; }
     if (ds.m === 'sdel') { svc.removeSauce(ds.id); this.render(); return; }
     if (ds.m === 'scancel') { this.sDraft = null; this.render(); return; }
     if (ds.m === 'smix' && sd) {
-      const i = sd.mix.indexOf(ds.id);
-      if (i >= 0) sd.mix.splice(i, 1);
-      else if (sd.mix.length < 3) sd.mix.push(ds.id);
-      else this.menuNote = 'Trois sauces au plus dans le mélange.';
+      const i = sd.ing.indexOf(ds.id);
+      if (i >= 0) sd.ing.splice(i, 1);
+      else if (sd.ing.length < 3) sd.ing.push(ds.id);
+      else this.menuNote = 'Trois ingrédients au plus.';
       this.render();
       return;
     }
@@ -234,19 +235,21 @@ export class Tablet {
     }
     this.render();
   }
-  // Nom tout trouvé d'une sauce : celui de son mélange.
+  // Nom tout trouvé d'une sauce : sa base et ses ingrédients.
   sauceName(sd) {
     if (sd.named) return sd.name;
-    const COURT = { mayo: 'Mayo', moutarde: 'Moutarde', miel: 'Miel', chipotle: 'Chipotle', ranch: 'Ranch', bbq: 'BBQ', oignon: 'Oignon' };
-    const names = sd.mix.map((id) => COURT[id] || SAUCES.find((s) => s.id === id)?.name.split(' ')[0] || '');
-    return names.length ? (names[0] + names.slice(1).map((n) => '-' + n.toLowerCase()).join('')).slice(0, 26) : 'Sauce maison';
+    const base = SAUCE_BASES.find((b) => b.id === sd.base);
+    const ing = sd.ing.map((id) => SAUCE_INGREDIENTS.find((x) => x.id === id)).filter(Boolean).map((x) => (x.court || x.name).toLowerCase());
+    return ((base ? base.court : 'Sauce') + (ing.length ? ' ' + ing.slice(0, 2).join('-') : ' maison')).slice(0, 26); // deux ingrédients suffisent au nom
   }
-  // Couleur du mélange, pour la pastille de la fiche.
-  mixColor(ids) {
-    const mix = ids.map((id) => SAUCES.find((s) => s.id === id)).filter(Boolean);
-    if (!mix.length) return '#888';
-    const avg = (sh) => Math.round(mix.reduce((n, s) => n + ((s.color >> sh) & 255), 0) / mix.length);
-    return `rgb(${avg(16)}, ${avg(8)}, ${avg(0)})`;
+  css(color) {
+    return '#' + color.toString(16).padStart(6, '0');
+  }
+  // De quoi une sauce maison est faite, en mots.
+  sauceRecipe(s) {
+    const base = SAUCE_BASES.find((b) => b.id === s.base);
+    const ing = (s.ing || []).map((id) => SAUCE_INGREDIENTS.find((x) => x.id === id)?.name.toLowerCase()).filter(Boolean);
+    return base ? [base.name.toLowerCase(), ...ing].join(' + ') : 'ancienne recette : modifie-la pour choisir ses ingrédients';
   }
   renderMenu() {
     const svc = this.game.service, d = this.draft, cat = this.game.CATALOG;
@@ -254,9 +257,12 @@ export class Tablet {
     const sd = this.sDraft;
     if (sd) {
       let h = `<h3>${sd.id ? 'Modifier ta sauce' : 'Nouvelle sauce'}</h3><label class="mnom">Nom <input id="m-sname" type="text" maxlength="26" autocomplete="off" value="${this.sauceName(sd).replace(/"/g, '')}"></label>`;
-      h += '<h3>Le mélange <small>choisis deux ou trois sauces de base</small></h3><div class="mchips">';
-      for (const s of SAUCES.filter((x) => !x.custom)) h += `<button type="button" data-m="smix" data-id="${s.id}" class="${sd.mix.includes(s.id) ? 'on' : ''}"><i class="pastille" style="background:${this.mixColor([s.id])}"></i>${s.name}</button>`;
-      h += `</div><p class="msauce"><i class="pastille gros" style="background:${this.mixColor(sd.mix)}"></i>La couleur de ta sauce. Elle aura sa propre bouteille au comptoir, et les clients pourront la demander.</p>`;
+      const base = SAUCE_BASES.find((b) => b.id === sd.base) || SAUCE_BASES[0], ing = sd.ing.map((id) => SAUCE_INGREDIENTS.find((x) => x.id === id)).filter(Boolean);
+      h += '<h3>La base <small>une seule</small></h3><div class="mchips">';
+      for (const b of SAUCE_BASES) h += `<button type="button" data-m="sbase" data-id="${b.id}" class="${sd.base === b.id ? 'on' : ''}"><i class="pastille" style="background:${this.css(b.color)}"></i>${b.name}</button>`;
+      h += '</div><h3>Les ingrédients <small>un, deux ou trois</small></h3><div class="mchips">';
+      for (const x of SAUCE_INGREDIENTS) h += `<button type="button" data-m="smix" data-id="${x.id}" class="${sd.ing.includes(x.id) ? 'on' : ''}"><i class="pastille" style="background:${this.css(x.color)}"></i>${x.name}</button>`;
+      h += `</div><p class="msauce"><i class="pastille gros" style="background:${this.css(mixColor(base, ing))}"></i>La couleur de ta sauce : ${[base.name.toLowerCase(), ...ing.map((x) => x.name.toLowerCase())].join(' + ')}. Elle aura sa propre bouteille au comptoir, et les clients pourront la demander.</p>`;
       h += `${note}<div class="mfin"><button type="button" class="mgros" data-m="ssave">${sd.id ? 'Enregistrer' : 'Créer la sauce'}</button><button type="button" data-m="scancel">Annuler</button></div>`;
       this.accEl.innerHTML = h;
       return;
@@ -274,11 +280,11 @@ export class Tablet {
         const gone = off.has(it.id);
         html += `<tr class="${gone ? 'retire' : ''}"><td><b>${it.name}</b><br><small>${it.desc}${gone ? ' · retiré du menu' : ''}</small></td><td>${prix(svc.priceOf(it, 6))}</td><td class="mact"><button type="button" data-m="base" data-id="${it.id}">${gone ? 'Remettre' : 'Retirer'}</button></td></tr>`;
       }
-      html += '</table><h3>Tes sauces maison</h3>';
+      html += '</table><h3>Tes sauces maison <small>une base et tes ingrédients</small></h3>';
       const sfull = svc.menu.sauces.length >= 3;
       html += `<button type="button" class="mgros" data-m="snew"${sfull ? ' disabled' : ''}>+ Créer une sauce</button><table>`;
       for (const s of svc.menu.sauces)
-        html += `<tr><td><i class="pastille" style="background:${this.mixColor([s.id])}"></i><b>${s.name}</b><br><small>${s.mix.map((id) => SAUCES.find((x) => x.id === id)?.name.toLowerCase()).join(' + ')}</small></td><td></td><td class="mact"><button type="button" data-m="sedit" data-id="${s.id}">Modifier</button><button type="button" data-m="sdel" data-id="${s.id}">Supprimer</button></td></tr>`;
+        html += `<tr><td><i class="pastille" style="background:${this.css(s.color)}"></i><b>${s.name}</b><br><small>${this.sauceRecipe(s)}</small></td><td></td><td class="mact"><button type="button" data-m="sedit" data-id="${s.id}">Modifier</button><button type="button" data-m="sdel" data-id="${s.id}">Supprimer</button></td></tr>`;
       if (!svc.menu.sauces.length) html += '<tr><td colspan="3">Aucune pour le moment. Trois au plus.</td></tr>';
       this.accEl.innerHTML = html + '</table>';
       return;

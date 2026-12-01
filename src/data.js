@@ -67,6 +67,37 @@ export const RECIPES = {
   steak: { steak: 5 },
   jardinier: {},
 };
+// Sauces maison : une base, puis un à trois ingrédients. La couleur de la sauce vient du mélange.
+export const SAUCE_BASES = [
+  { id: 'b_mayo', name: 'Mayonnaise', court: 'Mayo', color: 0xf4efdc },
+  { id: 'b_yogourt', name: 'Yogourt', court: 'Yogourt', color: 0xfafaf2 },
+  { id: 'b_creme', name: 'Crème sure', court: 'Crème', color: 0xf6f3e6 },
+  { id: 'b_huile', name: 'Huile et vinaigre', court: 'Vinaigrette', color: 0xd9c25a },
+  { id: 'b_tomate', name: 'Tomate', court: 'Tomate', color: 0xb8301c },
+  { id: 'b_moutarde', name: 'Moutarde', court: 'Moutarde', color: 0xe9bf1c },
+];
+export const SAUCE_INGREDIENTS = [
+  { id: 'i_ail', name: 'Ail', color: 0xefe6c4 },
+  { id: 'i_miel', name: 'Miel', color: 0xd9a02c },
+  { id: 'i_erable', name: 'Sirop d’érable', court: 'Érable', color: 0xa85f1c },
+  { id: 'i_piment', name: 'Piment fort', court: 'Piment', color: 0xc81e14 },
+  { id: 'i_sriracha', name: 'Sriracha', color: 0xd9431e },
+  { id: 'i_paprika', name: 'Paprika fumé', court: 'Paprika', color: 0xa8401c },
+  { id: 'i_herbes', name: 'Fines herbes', court: 'Herbes', color: 0x5f8a3a },
+  { id: 'i_basilic', name: 'Basilic', color: 0x3f7a2e },
+  { id: 'i_aneth', name: 'Aneth', color: 0x7a9a4a },
+  { id: 'i_citron', name: 'Citron', color: 0xf2e36a },
+  { id: 'i_lime', name: 'Lime', color: 0xb9d94a },
+  { id: 'i_poivre', name: 'Poivre concassé', court: 'Poivre', color: 0x4a443c },
+  { id: 'i_raifort', name: 'Raifort', color: 0xeee8d2 },
+  { id: 'i_cornichon', name: 'Cornichons hachés', court: 'Cornichon', color: 0x7f9a3a },
+  { id: 'i_oignon', name: 'Oignon caramélisé', court: 'Oignon', color: 0x8a4f1c },
+  { id: 'i_bleu', name: 'Fromage bleu', court: 'Bleu', color: 0xdfe6e0 },
+  { id: 'i_parmesan', name: 'Parmesan', color: 0xf1e2a8 },
+  { id: 'i_soya', name: 'Sauce soya', court: 'Soya', color: 0x3a2412 },
+  { id: 'i_gingembre', name: 'Gingembre', color: 0xe6cf8a },
+  { id: 'i_fume', name: 'Fumée liquide', court: 'Fumé', color: 0x5a3a22 },
+];
 export const CHEESE_PORTION = 2;
 export const VEG_PORTION = {
   laitue: 3, tomates: 3, concombres: 3, oignons: 3, poivrons: 3, olives: 4, cornichons: 3, jalapenos: 3,

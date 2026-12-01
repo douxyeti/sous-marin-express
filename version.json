@@ -1,8 +1,15 @@
 {
-  "version": 58,
+  "version": 59,
   "date": "2026-11-30",
-  "notes": "Four : au chaud 20 secondes puis il brûle. Voleur à la caisse et bouton panique.",
+  "notes": "Sauces maison : tu les inventes à partir d’ingrédients.",
   "history": [
+    {
+      "v": 59,
+      "items": [
+        "Sauces maison : tu choisis une base (mayonnaise, yogourt, crème sure, huile et vinaigre, tomate, moutarde), puis un à trois ingrédients parmi vingt : ail, miel, érable, piment fort, fines herbes, citron, raifort, fromage bleu…",
+        "La couleur de la sauce vient de ta recette. Une sauce créée avant cette version garde sa couleur ; modifie-la pour lui donner ses ingrédients."
+      ]
+    },
     {
       "v": 58,
       "items": [

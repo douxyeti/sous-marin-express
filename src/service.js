@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { showBinLevel } from './food.js';
 import { refreshMenuPrices } from './textures.js';
 import { CONDIMENTS, SIDES, BOL, SALAD_EXTRA, SALAD_LETTUCE, SALAD_CHANCE, COOKIES, TRIO_PRICE, TRIO_CHANCE, ONLY_CHANCE, DOUBLE_CHANCE } from './data.js';
+import { SAUCE_BASES, SAUCE_INGREDIENTS } from './data.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, MAX_CREATIONS, prix } from './data.js';
 // Le menu de départ. MENU, lui, est le menu du moment : sans les sous-marins retirés, avec les créations du patron.
 export const BASE_MENU = [...MENU];
@@ -179,6 +180,16 @@ export function evaluate(order, sum, names) {
   const wrong = Object.keys(sum.sauces).filter((id) => !wanted.includes(id));
   if (wrong.length) { score -= Math.min(10, wrong.length * 5); notes.push('Sauce ou assaisonnement non demandé'); }
   return { score: Math.max(0, Math.min(100, Math.round(score))), notes };
+}
+
+// Couleur d'une sauce maison : la base compte pour la moitié, les ingrédients se partagent le reste.
+export function mixColor(base, ing) {
+  const ch = (sh) => {
+    const b = (base.color >> sh) & 255;
+    if (!ing.length) return b;
+    return Math.round(b * 0.5 + (ing.reduce((n, x) => n + ((x.color >> sh) & 255), 0) / ing.length) * 0.5);
+  };
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
 export class Service {
@@ -530,12 +541,14 @@ export class Service {
       return ent;
     });
   }
-  // `d` : { id, name, mix: [ids des sauces de base] }. Renvoie un message d'erreur, ou rien.
+  // `d` : { id, name, base, ing: [ingrédients] }. Renvoie un message d'erreur, ou rien.
   saveSauce(d) {
     const name = String(d.name || '').replace(/[<>&"]/g, '').trim().slice(0, 26);
-    const mix = (d.mix || []).map((id) => SAUCES.find((s) => s.id === id && !s.custom)).filter(Boolean);
+    const base = SAUCE_BASES.find((b) => b.id === d.base);
+    const ing = (d.ing || []).map((id) => SAUCE_INGREDIENTS.find((x) => x.id === id)).filter(Boolean);
     if (!name) return 'Donne un nom à ta sauce.';
-    if (mix.length < 2 || mix.length > 3) return 'Mélange deux ou trois sauces.';
+    if (!base) return 'Choisis la base de ta sauce.';
+    if (ing.length < 1 || ing.length > 3) return 'Ajoute un, deux ou trois ingrédients.';
     if (SAUCES.some((s) => s.id !== d.id && s.name.toLowerCase() === name.toLowerCase())) return 'Ce nom de sauce existe déjà.';
     let it = this.menu.sauces.find((s) => s.id === d.id);
     if (!it) {
@@ -543,10 +556,10 @@ export class Service {
       it = { id: 'maison' + this.menu.nextSauce++, custom: true };
       this.menu.sauces.push(it);
     }
-    // la couleur : la moyenne des sauces mélangées ; le bouchon, la même en plus foncé
-    const avg = (sh) => Math.round(mix.reduce((n, s) => n + ((s.color >> sh) & 255), 0) / mix.length);
-    const [r, v, b] = [avg(16), avg(8), avg(0)];
-    Object.assign(it, { name, mix: mix.map((s) => s.id), color: (r << 16) | (v << 8) | b, cap: (Math.round(r * 0.6) << 16) | (Math.round(v * 0.6) << 8) | Math.round(b * 0.6) });
+    const color = mixColor(base, ing);
+    const dark = (c) => (Math.round(((c >> 16) & 255) * 0.6) << 16) | (Math.round(((c >> 8) & 255) * 0.6) << 8) | Math.round((c & 255) * 0.6);
+    Object.assign(it, { name, base: base.id, ing: ing.map((x) => x.id), color, cap: dark(color) });
+    delete it.mix;
     this.applySauces();
     this.save();
     return '';
