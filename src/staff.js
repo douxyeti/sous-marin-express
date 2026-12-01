@@ -2,6 +2,7 @@
 //  - « sousmarins » : prend un client du comptoir et fabrique son sous-marin, geste par geste, avec le vrai stock ;
 //  - « caisse »     : encaisse, débarrasse les tables, range les accompagnements livrés, emballe, donne un coup de main ;
 //  - « preparation »: range la livraison (coupe, cuit, remplit les bacs).
+import { evaluate } from './service.js';
 import * as THREE from 'three';
 import { Sandwich } from './sandwich.js';
 import { COUNTER_TOP } from './world.js';
@@ -33,7 +34,7 @@ export const TASKS = {
     ['encaisser', 'Encaisse le client et lui remet biscuits, croustilles et verre', true],
     ['plateaux', 'Débarrasse les tables : ramasse les plateaux laissés en salle', false],
     ['ranger', 'Range les livraisons de biscuits, croustilles, verres et bols', false],
-    ['emballer', 'Emballe le sous-marin fermé et le remet au client à la caisse', false],
+    ['emballer', 'Emballe le sous-marin fermé, s’il est complet, et le remet au client à la caisse', false],
     ['aider', 'Caisse vide et client qui attend depuis 20 secondes : fait sa commande', false],
   ],
   preparation: [
@@ -58,6 +59,14 @@ export class Staff {
       const def = CANDIDATES.find((c) => c.id === s.id);
       if (def) this.add(def, s.post, s.tasks);
     }
+  }
+
+  // Le sous-marin a-t-il tout ce que son billet demande ? Ce qui est en rupture de stock ne compte pas.
+  complete(s) {
+    const svc = this.game.service, c = s.owner;
+    if (!c || !svc.line.includes(c) || c.order.only) return false;
+    const out = svc.shortages(c).map((id) => (svc.names[id] || '').toLowerCase()).filter(Boolean);
+    return !evaluate(c.order, s.summary(), svc.names).notes.some((n) => /^(Il manque|Pas assez|Pas grillé|Mauvais)/.test(n) && !out.some((name) => n.toLowerCase().includes(name)));
   }
 
   // ----- gestion -----
@@ -321,12 +330,13 @@ export class Staff {
       if (this.here(e)) svc.serve(due.owner, due);
       return;
     }
-    // puis un sous-marin fermé depuis 4 secondes, que personne n'emballe
+    // puis un sous-marin fermé que personne n'emballe. Seulement s'il est complet selon son billet : un sous-marin
+    // fermé trop tôt (il manque un ingrédient, la sauce ou la cuisson) reste là, le patron n'a pas fini.
     for (const s of g.sandwiches) {
       const idle = !s.bowl && !s.open && !s.wrapped && !s.ent.dead && s.ent !== g.hands.held && !g.oven.holds(s) && !s.owner?.worker;
       s.shutT = idle ? (s.shutT || 0) + dt : 0;
     }
-    const shut = this.can(e, 'emballer') && g.sandwiches.find((s) => s.shutT > 1.5 && !this.team.some((o) => o.job?.s === s));
+    const shut = this.can(e, 'emballer') && g.sandwiches.find((s) => s.shutT > 1.5 && !this.team.some((o) => o.job?.s === s) && this.complete(s));
     if (shut) {
       e.job = { kind: 'emballe', s: shut, t: 1 / e.def.speed };
       e.goal = { x: Math.max(-3.2, Math.min(3.3, shut.group.position.x)), z: -2.02, ry: 0 };
