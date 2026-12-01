@@ -374,6 +374,11 @@ export function buildWorld({ scene, physics, T, quality }) {
   box(0.92, 0.07, 0.012, M.steel, 1.435, CT + 0.035, -0.725, { solid: true });
   box(0.92, 0.022, 0.012, M.steel, 1.435, CT + 0.011, -0.835, { solid: true });
   for (const x of [0.975, 1.895]) box(0.012, 0.07, 0.122, M.steel, x, CT + 0.035, -0.78, { solid: true });
+  // deuxième support, pour les sauces maison : en gradin derrière le premier, 6 cm plus haut pour bien voir les bouteilles
+  box(0.92, 0.06, 0.12, M.steel, 1.435, CT + 0.03, -0.62, { solid: true });
+  box(0.92, 0.05, 0.01, M.steel, 1.435, CT + 0.085, -0.565, { solid: true });
+  box(0.92, 0.02, 0.01, M.steel, 1.435, CT + 0.07, -0.675, { solid: true });
+  for (const x of [0.975, 1.895]) box(0.012, 0.05, 0.12, M.steel, x, CT + 0.085, -0.62, { solid: true });
 
   // poste d'emballage : pile de papier
   box(0.42, 0.026, 0.3, M.paper, 2.42, CT + 0.013, -0.76);

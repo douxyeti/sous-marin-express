@@ -87,7 +87,7 @@ export class BinLabels {
     el.textContent = ent.sauce.name;
     el.className = 'sauce';
     this.root.appendChild(el);
-    this.items.push({ el, world: new THREE.Vector3(), shown: false, above: true, ent, lift: 17, product: true });
+    this.items.push({ el, world: new THREE.Vector3(), shown: false, above: true, ent, lift: 36, product: true }); // plus haut : au-dessus des noms du premier support
   }
   removeBottle(ent) {
     const i = this.items.findIndex((it) => it.ent === ent);

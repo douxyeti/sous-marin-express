@@ -68,6 +68,7 @@ export const RECIPES = {
   jardinier: {},
 };
 // Sauces maison : une base, puis un à trois ingrédients. La couleur de la sauce vient du mélange.
+export const MAX_SAUCES = 7; // sauces maison : un support complet, derrière celui des sauces de base
 export const SAUCE_BASES = [
   { id: 'b_mayo', name: 'Mayonnaise', court: 'Mayo', color: 0xf4efdc },
   { id: 'b_yogourt', name: 'Yogourt', court: 'Yogourt', color: 0xfafaf2 },

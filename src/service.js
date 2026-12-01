@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { showBinLevel } from './food.js';
 import { refreshMenuPrices } from './textures.js';
 import { CONDIMENTS, SIDES, BOL, SALAD_EXTRA, SALAD_LETTUCE, SALAD_CHANCE, COOKIES, TRIO_PRICE, TRIO_CHANCE, ONLY_CHANCE, DOUBLE_CHANCE } from './data.js';
-import { SAUCE_BASES, SAUCE_INGREDIENTS } from './data.js';
+import { SAUCE_BASES, SAUCE_INGREDIENTS, MAX_SAUCES } from './data.js';
 import { MENU, BREADS, FROMAGES, SAUCES, RECIPES, CHEESE_PORTION, VEG_PORTION, SAUCE_MIN, MAX_CREATIONS, prix } from './data.js';
 // Le menu de départ. MENU, lui, est le menu du moment : sans les sous-marins retirés, avec les créations du patron.
 export const BASE_MENU = [...MENU];
@@ -552,7 +552,7 @@ export class Service {
     if (SAUCES.some((s) => s.id !== d.id && s.name.toLowerCase() === name.toLowerCase())) return 'Ce nom de sauce existe déjà.';
     let it = this.menu.sauces.find((s) => s.id === d.id);
     if (!it) {
-      if (this.menu.sauces.length >= 3) return 'Pas plus de 3 sauces maison.';
+      if (this.menu.sauces.length >= MAX_SAUCES) return `Pas plus de ${MAX_SAUCES} sauces maison : le support est plein.`;
       it = { id: 'maison' + this.menu.nextSauce++, custom: true };
       this.menu.sauces.push(it);
     }

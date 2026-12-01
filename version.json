@@ -1,8 +1,15 @@
 {
-  "version": 59,
+  "version": 60,
   "date": "2026-11-30",
-  "notes": "Sauces maison : tu les inventes à partir d’ingrédients.",
+  "notes": "Un deuxième support à sauces sur le comptoir : sept sauces maison.",
   "history": [
+    {
+      "v": 60,
+      "items": [
+        "Un deuxième support à sauces sur le comptoir, en gradin derrière le premier. Il reçoit tes sauces maison.",
+        "Tu peux maintenant créer sept sauces maison au lieu de trois."
+      ]
+    },
     {
       "v": 59,
       "items": [

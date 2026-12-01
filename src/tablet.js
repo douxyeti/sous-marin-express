@@ -1,5 +1,5 @@
 // La tablette du comptoir arrière : inventaire des bacs et commande au fournisseur.
-import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS, SAUCES, SAUCE_BASES, SAUCE_INGREDIENTS } from './data.js';
+import { prix, MENU, RECIPES, CHEESE_PORTION, VEG_PORTION, MAX_CREATIONS, SAUCES, SAUCE_BASES, SAUCE_INGREDIENTS, MAX_SAUCES } from './data.js';
 import { BASE_MENU, mixColor } from './service.js';
 import { CANDIDATES, POSTS, TASKS } from './staff.js';
 
@@ -281,11 +281,11 @@ export class Tablet {
         html += `<tr class="${gone ? 'retire' : ''}"><td><b>${it.name}</b><br><small>${it.desc}${gone ? ' · retiré du menu' : ''}</small></td><td>${prix(svc.priceOf(it, 6))}</td><td class="mact"><button type="button" data-m="base" data-id="${it.id}">${gone ? 'Remettre' : 'Retirer'}</button></td></tr>`;
       }
       html += '</table><h3>Tes sauces maison <small>une base et tes ingrédients</small></h3>';
-      const sfull = svc.menu.sauces.length >= 3;
+      const sfull = svc.menu.sauces.length >= MAX_SAUCES;
       html += `<button type="button" class="mgros" data-m="snew"${sfull ? ' disabled' : ''}>+ Créer une sauce</button><table>`;
       for (const s of svc.menu.sauces)
         html += `<tr><td><i class="pastille" style="background:${this.css(s.color)}"></i><b>${s.name}</b><br><small>${this.sauceRecipe(s)}</small></td><td></td><td class="mact"><button type="button" data-m="sedit" data-id="${s.id}">Modifier</button><button type="button" data-m="sdel" data-id="${s.id}">Supprimer</button></td></tr>`;
-      if (!svc.menu.sauces.length) html += '<tr><td colspan="3">Aucune pour le moment. Trois au plus.</td></tr>';
+      if (!svc.menu.sauces.length) html += '<tr><td colspan="3">Aucune pour le moment. Sept au plus : un support complet.</td></tr>';
       this.accEl.innerHTML = html + '</table>';
       return;
     }

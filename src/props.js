@@ -75,7 +75,9 @@ export function spawnProps({ scene, physics, T }) {
       m.castShadow = m.receiveShadow = true;
       g.add(m);
     }
-    g.position.set(1.06 + i * 0.125, 1.03, -0.78);
+    // les sept sauces de base sur le premier support ; les sauces maison sur le deuxième, en gradin derrière
+    if (i < 7) g.position.set(1.06 + i * 0.125, 1.03, -0.78);
+    else g.position.set(1.06 + ((i - 7) % 7) * 0.125, 1.09, -0.62);
     scene.add(g);
     const shape = R.ColliderDesc.cylinder(0.105, 0.032).setDensity(520).setFriction(0.8).setRestitution(0.05);
     const ent = physics.addBody(g, [shape], { label: 'Sauce ' + s.name.toLowerCase(), kind: 'sauce', sauce: s, hh: 0.107, rad: 0.036 });
