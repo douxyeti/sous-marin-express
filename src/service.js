@@ -24,6 +24,11 @@ const SEATS = [[-3.1, 2.3], [-0.9, 3.15], [1.2, 2.3]].flatMap(([tx, tz]) => [-1,
   x: tx + k * 0.66, z: tz, ry: (-k * Math.PI) / 2, px: tx + k * 0.74, pz: tz, mx: tx + k * 0.24, mz: tz,
 })));
 const EAT_SECONDS = 40;
+// ----- plaintes -----
+const COMPLAIN_CHANCE = 0.5; // un client mal servi (note sous 60 %) revient une fois sur deux
+const COMPLAIN_PATIENCE = 75; // secondes qu'il attend qu'on s'occupe de lui
+const COMPLAINT_X = 3.38; // au bout du comptoir, passé la caisse
+const SORRY_MIN = 45, GIFT_MIN = 25; // note à partir de laquelle des excuses, ou un cadeau, suffisent
 const HERE_CHANCE = 0.5; // un client sur deux mange sur place
 export const SLOT_COLORS = ['#d2412f', '#2f6fb5', '#2f7a3f'];
 const CHEESE_ID = { Cheddar: 'cheddar', Suisse: 'suisse', Provolone: 'provolone', Mozzarella: 'mozzarella' };
@@ -173,6 +178,8 @@ export class Service {
     this.leaving = [];
     this.eating = []; // clients assis en salle, ou en route vers leur table
     this.trays = []; // plateaux laissés sur les tables : { seat, mesh, taken }
+    this.complaints = []; // clients mécontents revenus au comptoir
+    this.plaintes = { ok: 0, ko: 0 }; // plaintes réglées et perdues aujourd'hui
     this.running = false;
     this.names = Object.fromEntries(Object.values(game.CATALOG).map((f) => [f.id, f.name]));
     const save = this.load();
@@ -181,6 +188,7 @@ export class Service {
     this.best = save.best || 0;
     this.prices = { ...(save.prices || {}) }; // prix de vente du 6 pouces, par sous-marin
     this.sales = save.sales || {}; // ventes et refus depuis le dernier changement de prix
+    this.lost = save.lost || null; // { day, n } : clients en moins ce jour-là, à cause des plaintes mal réglées la veille
     // le menu du patron : ses créations, et les sous-marins de départ qu'il a retirés
     this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1 };
     this.applyMenu();
@@ -230,9 +238,9 @@ export class Service {
   }
   // Tout ce qui est gardé d'une visite à l'autre.
   payload() {
-    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, lost: this.lost, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
       // la journée en cours : les clients présents ne sont pas comptés, ils reviendront après un redémarrage
-      prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, open: this.open } : this.savedProg || null,
+      prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, plaintes: this.plaintes, open: this.open } : this.savedProg || null,
       wip: this.wip() };
   }
   // Ce qui est sorti du stock sans être encore vendu (sous-marins commencés, pains sur le comptoir, poignée en main,
@@ -422,7 +430,7 @@ export class Service {
     const p = this.savedProg;
     this.savedProg = null;
     if (p && p.day === this.day) {
-      Object.assign(this, { total: p.total, spawned: p.spawned, results: p.results || [], dayCash: p.dayCash || 0, dayTips: p.dayTips || 0, spent: p.spent || 0 });
+      Object.assign(this, { total: p.total, spawned: p.spawned, results: p.results || [], dayCash: p.dayCash || 0, dayTips: p.dayTips || 0, spent: p.spent || 0, plaintes: p.plaintes || { ok: 0, ko: 0 } });
       if (!p.open && p.spawned > 0) this.total = this.spawned; // resto déjà refermé : plus personne n'entre
       this.spawnIn = 3;
       this.running = true;
@@ -431,7 +439,10 @@ export class Service {
       return;
     }
     if (this.morning()?.day !== this.day) { try { localStorage.setItem(SAVE_KEY + '.matin', JSON.stringify(this.payload())); } catch { /* stockage indisponible */ } }
-    this.total = this.forecast(this.day);
+    // les clients repartis fâchés hier en ont parlé : autant de clients en moins aujourd'hui
+    const less = this.lost?.day === this.day ? this.lost.n : 0;
+    this.total = Math.max(1, this.forecast(this.day) - less);
+    this.plaintes = { ok: 0, ko: 0 };
     this.spawned = 0;
     this.results = [];
     this.dayCash = 0;
@@ -440,7 +451,7 @@ export class Service {
     this.spawnIn = 2.5;
     this.running = true;
     this.setOpen(false);
-    this.game.msg(`${this.weekday(this.day).name}, jour ${this.day} : environ ${this.total} clients attendus. Le resto est fermé.`);
+    this.game.msg(`${this.weekday(this.day).name}, jour ${this.day} : environ ${this.total} clients attendus${less ? ` (${less} de moins : plainte${less > 1 ? 's' : ''} mal réglée${less > 1 ? 's' : ''} hier)` : ''}. Le resto est fermé.`);
   }
 
   // ----- pancarte de la porte -----
@@ -512,6 +523,7 @@ export class Service {
   // Pastilles numérotées affichées au-dessus des clients servis et de leurs sous-marins.
   tags() {
     const out = [];
+    for (const c of this.complaints) out.push({ key: c, text: '!', color: '#d2412f', x: c.group.position.x, y: 1.93, z: c.group.position.z });
     for (const c of this.atCounter()) {
       out.push({ key: c, text: String(c.slot + 1), color: SLOT_COLORS[c.slot], x: c.group.position.x, y: 1.93, z: c.group.position.z });
       const s = c.sandwich;
@@ -596,7 +608,7 @@ export class Service {
       const arrived = this.walk(c, gx, gz, dt);
       if (arrived) c.group.rotation.y = Math.PI; // face à l'employé
       if (!waiting && arrived && c.state === 'entre') {
-        if (!this.acceptsPrice(c)) continue; // trop cher : il est reparti
+        if (!c.redo && !this.acceptsPrice(c)) continue; // trop cher : il est reparti
         c.state = 'commande';
         c.orderedAt = this.clock;
         const lieu = c.order.here ? 'pour manger ici' : 'pour emporter';
@@ -621,6 +633,14 @@ export class Service {
       }
       c.fig.update(dt, false, 1);
       c.fig.setMood(this.mood(c));
+      // quelques bouchées, et le client mal servi se lève pour se plaindre
+      if (c.willComplain && c.eat > 6) {
+        c.fig.sit(false);
+        this.leaveTray(c);
+        c.group.position.set(s.x, 0, s.z);
+        this.startComplaint(c);
+        return false;
+      }
       if ((c.eat += dt) < EAT_SECONDS) return true;
       c.fig.sit(false);
       this.leaveTray(c);
@@ -629,13 +649,28 @@ export class Service {
       return false;
     });
     // départs
+    // plaintes : le client mécontent revient au bout du comptoir et attend qu'on s'occupe de lui
+    for (const c of [...this.complaints]) {
+      const k = c.complaint;
+      if (!this.walk(c, COMPLAINT_X, COUNTER_Z + this.complaints.indexOf(c) * 0.6, dt)) continue;
+      c.group.rotation.y = Math.PI;
+      c.fig?.setMood(-1);
+      if (!k.told) {
+        k.told = true;
+        this.game.sound?.play('clochette');
+        this.game.msg(`Un client revient se plaindre : « ${k.text} » Touche-le, au bout du comptoir.`);
+      }
+      if ((k.wait += dt) > COMPLAIN_PATIENCE) this.settle(c, false, 'Le client mécontent est reparti fâché : personne ne s’est occupé de lui.');
+    }
     this.leaving = this.leaving.filter((c) => {
+      // « pour emporter » : quelques pas vers la porte, puis il fait demi-tour
+      if (c.willComplain && (c.complainIn -= dt) <= 0) { this.startComplaint(c); return false; }
       if (!this.walk(c, DOOR.x, DOOR.z, dt)) return true;
       c.group.removeFromParent();
       c.fig?.dispose();
       return false;
     });
-    if (this.spawned >= this.total && !this.line.length && !this.leaving.length && !this.eating.length) this.endDay();
+    if (this.spawned >= this.total && !this.line.length && !this.leaving.length && !this.eating.length && !this.complaints.length) this.endDay();
     this.drawTicket();
     this.drawPos();
   }
@@ -764,20 +799,101 @@ export class Service {
       r.tip = +(r.tip * Math.max(0, 1 - 0.3 * missing.length)).toFixed(2);
       r.notes.push(`Oublié : ${missing.map((sd) => sd.name.toLowerCase()).join(', ')}`);
     }
-    for (const p of c.parts) this.book('vente', p.order.salad ? p.order.label : `${p.order.item.name} ${p.order.size} po`, p.order.price);
+    for (const p of c.parts) this.book('vente', p.order.salad ? p.order.label : `${p.order.item.name} ${p.order.size} po`, p.order.price); // refait gratuitement : 0 $, rien au journal
     for (const sd of c.order.sides) if (c.given[sd.key]) this.book('vente', sd.name, sd.price);
     if (this.trioOff(c)) this.book('vente', 'Rabais trio', -this.trioOff(c));
     if (r.tip) this.book('pourboire', `Pourboire (${c.order.item.name})`, r.tip);
     this.dayCash += this.billOf(c);
     this.dayTips += r.tip;
-    this.results.push({ score: r.score });
-    for (const p of c.parts) this.count(p.order.item.id, 'v');
+    if (!c.redo) {
+      c.resRef = { score: r.score };
+      this.results.push(c.resRef);
+      for (const p of c.parts) this.count(p.order.item.id, 'v');
+      c.paid = this.billOf(c);
+      // mal servi : une fois sur deux, il reviendra se plaindre
+      if (!c.order.only && c.parts.length && r.score < 60 && Math.random() < COMPLAIN_CHANCE) Object.assign(c, { willComplain: true, complainIn: 2.5 });
+    }
     this.game.sound?.play('caisse');
     this.line.splice(this.line.indexOf(c), 1);
     this.seatOrLeave(c);
+    // un sous-marin refait pour une plainte : s'il est bon, la plainte est réglée
+    if (c.redo) { this.settle(c, r.score >= 60, r.score >= 60 ? `Sous-marin refait (${r.score} %) : le client repart satisfait.` : `Sous-marin refait, encore raté (${r.score} %) : le client repart fâché.`); this.save(); return true; }
     this.game.msg(`Encaissé : ${prix(this.billOf(c))}${r.tip ? ` + ${prix(r.tip)} de pourboire` : ''}${missing.length ? ` — oublié : ${missing.map((sd) => sd.name.toLowerCase()).join(', ')}` : ''}`);
     this.save();
     return true;
+  }
+
+  // ----- plaintes : le client mal servi revient, et le patron choisit comment le satisfaire -----
+  startComplaint(c) {
+    c.willComplain = false;
+    const notes = (c.result?.notes || []).slice(0, 2).join(' · ');
+    const score = c.result?.score ?? 0;
+    c.complaint = { text: notes || 'Ce n’était pas bon', score, wait: 0, told: false, level: score >= SORRY_MIN ? 'petite faute' : score >= GIFT_MIN ? 'faute moyenne' : 'faute grave' };
+    this.complaints.push(c);
+  }
+  // Fin d'une plainte. Réglée : la note du client remonte. Perdue : zéro, et un client de moins demain.
+  settle(c, ok, text) {
+    const i = this.complaints.indexOf(c);
+    if (i >= 0) { this.complaints.splice(i, 1); this.leaving.push(c); }
+    c.complaint = null;
+    c.willComplain = false;
+    if (c.resRef) c.resRef.score = ok ? Math.max(c.resRef.score, c.redo ? c.result.score : 75) : 0;
+    this.plaintes[ok ? 'ok' : 'ko']++;
+    if (!ok) { const d = this.day + 1; this.lost = { day: d, n: (this.lost?.day === d ? this.lost.n : 0) + 1 }; }
+    c.result = { ...(c.result || {}), score: ok ? 85 : 0, rupture: false };
+    c.fig?.setMood(ok ? 1 : -1);
+    c.redo = false;
+    if (text) this.game.msg(text);
+    this.save();
+  }
+  // Les choix offerts au patron. Excuses et cadeau ne s'essaient qu'une fois ; refaire et rembourser règlent toujours.
+  complaintOptions(c) {
+    const k = c.complaint, inv = this.game.inv, out = [];
+    if (!k) return out;
+    if (!k.sorry) out.push({ kind: 'sorry', label: 'S’excuser', run: () => {
+      k.sorry = true;
+      if (k.score >= SORRY_MIN) this.settle(c, true, '« Bon, ça arrive. Merci. » Plainte réglée.');
+      else this.game.msg('« Des excuses, ça ne suffit pas. » Le client attend autre chose.');
+    } });
+    if (!k.gift) for (const sd of [SIDES[0], SIDES[2]]) {
+      if (inv.get(sd.id) <= 0) continue;
+      out.push({ kind: 'gift', label: `Offrir ${sd.key === 'biscuits' ? 'un biscuit' : 'une boisson'}`, run: () => {
+        k.gift = true;
+        inv.add(sd.id, -1);
+        if (k.score >= GIFT_MIN) this.settle(c, true, '« C’est gentil, merci. » Plainte réglée.');
+        else this.game.msg('« Merci, mais ça ne règle pas mon problème. » Le client attend autre chose.');
+      } });
+    }
+    out.push({ kind: 'redo', label: 'Refaire son sous-marin, gratuit', run: () => this.startRedo(c) });
+    out.push({ kind: 'refund', label: `Rembourser ${prix(c.paid || 0)}`, run: () => {
+      if (this.cash < (c.paid || 0)) { this.game.msg('Pas assez d’argent en caisse pour rembourser.'); return; }
+      this.book('remboursement', 'Remboursement (plainte)', -(c.paid || 0));
+      this.dayCash -= c.paid || 0;
+      this.settle(c, true, `Remboursé : ${prix(c.paid || 0)}. Le client repart satisfait.`);
+    } });
+    return out;
+  }
+  // Le client reprend place dans la file avec le même sous-marin à refaire, sans rien payer.
+  startRedo(c) {
+    const i = this.complaints.indexOf(c);
+    if (i < 0) return;
+    this.complaints.splice(i, 1);
+    const worst = [...c.parts].sort((a, b) => a.res.score - b.res.score)[0];
+    c.complaint = null;
+    Object.assign(c, { order: { ...worst.order, sides: [], trio: false, price: 0, here: false }, queue: [], parts: [], given: {}, result: null, state: 'entre', slot: null, sandwich: null, readyAt: null, worker: null, cashWait: 0, redo: true });
+    c.patienceMax = c.patience = 420;
+    this.line.push(c);
+    this.game.msg('Le client attend au comptoir : refais son sous-marin, c’est gratuit.');
+  }
+  // L'employé à la caisse règle ce qu'il peut : des excuses pour une petite faute, un biscuit pour une faute moyenne.
+  staffComplaint(c, name) {
+    const k = c.complaint;
+    if (!k) return;
+    k.staff = true;
+    const opts = this.complaintOptions(c);
+    const pick = k.score >= SORRY_MIN ? opts.find((o) => o.kind === 'sorry') : k.score >= GIFT_MIN ? opts.find((o) => o.kind === 'gift') : null;
+    if (pick) pick.run();
+    if (c.complaint) this.game.msg(`${name} ne peut pas régler cette plainte (${k.level}) : à toi de refaire ou de rembourser.`);
   }
 
   // Après la caisse : « sur place » va s'asseoir à une chaise libre ; « pour emporter » (ou salle pleine) sort.
@@ -851,7 +967,7 @@ export class Service {
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
-      tropCher: this.results.filter((r) => r.price).length,
+      tropCher: this.results.filter((r) => r.price).length, plaintesOk: this.plaintes.ok, plaintesKo: this.plaintes.ko,
       ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, salaires, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
@@ -892,7 +1008,7 @@ export class Service {
       : '';
     const nSubs = c.parts.length + c.queue.length + (c.state === 'paie' ? 0 : 1);
     const rang = nSubs > 1 ? (c.state === 'paie' ? ` · ${nSubs} sous-marins` : ` · ${c.parts.length + 1} de ${nSubs}`) : '';
-    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad || o.only ? o.label : o.item.name} <span>${o.only ? 'un seul article' : (o.salad ? 'bol' : o.size + ' po') + rang + (o.trio ? ' · TRIO' : '')} · ${o.here ? 'sur place' : 'pour emporter'}</span></h2>`;
+    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad || o.only ? o.label : o.item.name} <span>${o.only ? 'un seul article' : (o.salad ? 'bol' : o.size + ' po') + rang + (o.trio ? ' · TRIO' : '')} · ${c.redo ? 'À REFAIRE, gratuit' : o.here ? 'sur place' : 'pour emporter'}</span></h2>`;
     if (c.state === 'paie' && o.only) {
       const due = o.sides.filter((sd) => !c.given[sd.key]);
       html += '<ul>' + (due.length ? due.map((sd) => `<li>${sd.name} à remettre</li>`).join('') : '<li class="ok">Remis au client</li>') + `</ul><p class="pay">À encaisser : ${prix(due.length ? o.sides[0].price : this.billOf(c))}</p>`;

@@ -183,6 +183,7 @@ async function boot() {
     clickables(held) {
       const list = [game.oven.door, game.prep.group];
       for (const c of game.service.line) list.push(c.hit);
+      for (const c of game.service.complaints) list.push(c.hit); // clients mécontents revenus au comptoir
       for (const t of game.service.trays) list.push(t.mesh);
       for (const s of game.sandwiches) if (s.ent !== held && !s.ent.dead) list.push(s.group);
       return list;
@@ -399,6 +400,7 @@ async function boot() {
       `<h2>Bilan du jour ${s.jour}</h2><p class="demain">Demain : ${game.service.weekday(s.jour + 1).name}, environ ${game.service.forecast(s.jour + 1)} clients.</p><dl>` +
       `<dt>Clients servis</dt><dd>${s.servis} / ${s.clients}</dd>` +
       `<dt>Partis sans être servis</dt><dd>${s.partis}${s.tropCher ? ` (dont ${s.tropCher} pour le prix)` : ''}</dd>` +
+      (s.plaintesOk || s.plaintesKo ? `<dt>Plaintes</dt><dd>${s.plaintesOk} réglée${s.plaintesOk > 1 ? 's' : ''}, ${s.plaintesKo} perdue${s.plaintesKo > 1 ? 's' : ''}</dd>` : '') +
       `<dt>Note moyenne</dt><dd>${s.noteMoyenne} %</dd>` +
       `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
       `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +

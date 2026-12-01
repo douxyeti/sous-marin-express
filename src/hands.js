@@ -118,6 +118,8 @@ export class Hands {
     const g = this.game, h = this.held, it = this.item, oven = g.oven;
     if (t?.tag?.type === 'tablette' && !this.item) return { text: 'Ouvrir la tablette : inventaire et commande', run: () => g.tablet.open() };
     if (t?.tag?.type === 'pancarte') return { text: g.service.open ? 'Retourner la pancarte : fermer' : 'Retourner la pancarte : ouvrir', run: () => g.service.toggleOpen() };
+    // un client mécontent revenu au comptoir : on choisit comment le satisfaire
+    if (t?.customer?.complaint) return { text: 'Régler la plainte du client', run: () => this.askComplaint(t.customer) };
     if (it?.isExtra) {
       // un accompagnement en main : pour le client à la caisse, ou retour à son poste
       if (t?.customer) {
@@ -377,6 +379,34 @@ export class Hands {
     add(`Couper en deux (2 × 6 pouces)${keys ? '  [1]' : ''}`, this.choice.one);
     add(`Ouvrir le pain (12 pouces)${keys ? '  [2]' : ''}`, this.choice.all);
     add(`Annuler${keys ? '  [3]' : ''}`, close, 'ghost');
+    box.classList.add('on');
+  }
+
+  // Plainte d'un client : ce qu'il reproche, et les façons de le satisfaire.
+  askComplaint(c) {
+    const svc = this.game.service, box = this.choiceEl;
+    const close = () => { box.classList.remove('on'); this.choice = null; };
+    const opts = svc.complaintOptions(c);
+    if (!opts.length) return;
+    const act = (o) => () => { close(); if (c.complaint) o.run(); this.refresh(); };
+    this.choice = { one: act(opts[0]), all: act(opts[1]), cancel: close };
+    box.innerHTML = '';
+    const title = document.createElement('p');
+    title.textContent = `« ${c.complaint.text} » — ${c.complaint.level}`;
+    box.appendChild(title);
+    for (const o of opts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = o.label;
+      b.addEventListener('click', act(o));
+      box.appendChild(b);
+    }
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Plus tard';
+    no.className = 'ghost';
+    no.addEventListener('click', close);
+    box.appendChild(no);
     box.classList.add('on');
   }
 

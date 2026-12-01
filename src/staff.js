@@ -36,6 +36,7 @@ export const TASKS = {
     ['ranger', 'Range les livraisons de biscuits, croustilles, verres et bols', false],
     ['emballer', 'Emballe le sous-marin fermé, s’il est complet, et le remet au client à la caisse', false],
     ['aider', 'Caisse vide et client qui attend depuis 20 secondes : fait sa commande', false],
+    ['plaintes', 'Règle les plaintes simples : il s’excuse (petite faute) ou offre un biscuit (faute moyenne)', false],
   ],
   preparation: [
     ['couper', 'Coupe les viandes, les fromages et les légumes livrés, et remplit les bacs', true],
@@ -288,6 +289,13 @@ export class Staff {
       return;
     }
     this.place(e);
+    // 0. un client mécontent attend : il règle ce qu'il peut, le reste est la décision du patron
+    const pl = this.can(e, 'plaintes') && svc.complaints.find((x) => x.complaint.told && !x.complaint.staff && x.complaint.wait > 3);
+    if (pl) {
+      e.doing = 'écoute un client mécontent';
+      if (this.here(e) && pl.complaint.wait > 6) svc.staffComplaint(pl, e.def.name);
+      return;
+    }
     // 1. un client à encaisser
     const c = svc.line.filter((x) => x.state === 'paie').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))[0];
     if (c && this.can(e, 'encaisser')) {
