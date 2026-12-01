@@ -202,6 +202,52 @@ export function buildWorld({ scene, physics, T, quality }) {
     physics.tag(physics.staticBox(signPos.x, signPos.y, signPos.z - 0.03, 0.22, 0.15, 0.02), { type: 'pancarte' });
     out.sign = { pos: signPos, set(open) { mat.map = tex[!!open]; matBack.map = back[!!open]; mat.needsUpdate = matBack.needsUpdate = true; } };
   }
+  {
+    // affiche des spéciaux, collée dans la vitrine : imprimée des deux côtés, pour la rue et pour la salle
+    const cnv = document.createElement('canvas');
+    cnv.width = 768; cnv.height = 512;
+    const tex = new THREE.CanvasTexture(cnv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+    const faces = [0, Math.PI].map((ry, i) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), mat);
+      m.position.set(1.5, 1.5, RZ1 + 0.06 + (i ? -0.012 : 0.012)); // une face de chaque côté de la vitre : rien ne la délave
+      m.rotation.y = ry;
+      m.visible = false;
+      scene.add(m);
+      return m;
+    });
+    out.poster = {
+      set(list) {
+        for (const m of faces) m.visible = list.length > 0;
+        if (!list.length) return;
+        const g = cnv.getContext('2d');
+        g.fillStyle = '#fff6e6';
+        g.fillRect(0, 0, 768, 512);
+        g.fillStyle = '#d2412f';
+        g.fillRect(0, 0, 768, 120);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#fff6e6';
+        g.font = '900 84px "Arial Black", Impact, sans-serif';
+        g.fillText(list.length > 1 ? 'SPÉCIAUX' : 'SPÉCIAL', 384, 64);
+        const h = 392 / list.length;
+        list.slice(0, 2).forEach((sp, i) => {
+          const y = 120 + h * i + h / 2;
+          g.fillStyle = '#241a08';
+          g.font = `800 ${list.length > 1 ? 50 : 64}px "Segoe UI", Arial, sans-serif`;
+          g.fillText(sp.name, 384, y - h * 0.26, 720);
+          g.fillStyle = '#d2412f';
+          g.font = `900 ${list.length > 1 ? 76 : 120}px "Arial Black", Impact, sans-serif`;
+          g.fillText(sp.price, 384, y + h * 0.04, 720);
+          g.fillStyle = '#5a5140';
+          g.font = `600 ${list.length > 1 ? 32 : 40}px "Segoe UI", Arial, sans-serif`;
+          g.fillText(`6 pouces · −${sp.pct} % · ${sp.until}`, 384, y + h * 0.34, 720);
+        });
+        tex.needsUpdate = true;
+      },
+    };
+  }
 
   // l'extérieur, très lumineux
   const outMat = new THREE.MeshBasicMaterial({ map: T.outside });

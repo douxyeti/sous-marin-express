@@ -58,7 +58,7 @@ export class Staff {
     this.team = []; // { def, post, fig, group, job, timer }
     for (const s of game.service.savedStaff || []) {
       const def = CANDIDATES.find((c) => c.id === s.id);
-      if (def) this.add(def, s.post, s.tasks);
+      if (def) this.add(def, s.post, s.tasks, s);
     }
   }
 
@@ -74,11 +74,12 @@ export class Staff {
   has(id) {
     return this.team.some((e) => e.def.id === id);
   }
-  add(def, post = 'sousmarins', tasks = {}) {
+  add(def, post = 'sousmarins', tasks = {}, sched = {}) {
     const fig = this.game.people ? this.game.people.make(def.sexe, def.look) : null;
     const group = fig ? fig.group : new THREE.Group();
     this.game.scene.add(group);
-    const e = { def, post, fig, group, job: null, timer: 0, wait: 0, tasks: { ...tasks } };
+    // horaire : « plein » (tous les jours), « partiel » (les jours cochés, 0 = lundi), « appel » (les jours où le patron l'appelle)
+    const e = { def, post, fig, group, job: null, timer: 0, wait: 0, tasks: { ...tasks }, mode: sched.mode || 'plein', days: Array.isArray(sched.days) ? [...sched.days] : [4, 5, 6], calls: Array.isArray(sched.calls) ? [...sched.calls] : [] };
     this.team.push(e);
     this.place(e, true);
     return e;
@@ -109,7 +110,8 @@ export class Staff {
     this.game.service.save();
   }
   list() {
-    return this.team.map((e) => ({ id: e.def.id, post: e.post, tasks: e.tasks }));
+    const today = this.game.service.day;
+    return this.team.map((e) => ({ id: e.def.id, post: e.post, tasks: e.tasks, mode: e.mode, days: e.days, calls: e.calls.filter((d) => d >= today) }));
   }
   // Cette tâche est-elle assignée à cet employé ? Sans choix du patron : ce qui est fait d'office.
   can(e, key) {
@@ -124,13 +126,48 @@ export class Staff {
     if (!e.tasks[key]) this.drop(e); // tâche retirée : il lâche ce qu'il faisait
     this.game.service.save();
   }
+  // ----- horaires -----
+  // Travaille-t-il ce jour-là ?
+  present(e, day = this.game.service.day) {
+    return e.mode === 'plein' || (e.mode === 'partiel' ? e.days.includes((day - 1) % 7) : e.calls.includes(day));
+  }
+  // Salaire d'une journée travaillée : sur appel, il coûte 25 % de plus.
+  wageOf(e) {
+    return e.mode === 'appel' ? Math.round(e.def.wage * 1.25) : e.def.wage;
+  }
+  setMode(id, mode) {
+    const e = this.team.find((x) => x.def.id === id);
+    if (!e || e.mode === mode) return;
+    e.mode = mode;
+    this.game.service.save();
+  }
+  toggleDay(id, wd) {
+    const e = this.team.find((x) => x.def.id === id);
+    if (!e) return;
+    const i = e.days.indexOf(wd);
+    if (i >= 0) e.days.splice(i, 1); else e.days.push(wd);
+    this.game.service.save();
+  }
+  // Appeler un employé sur appel pour un jour (ou annuler). Appelé pour le jour même : une fois sur quatre, il n'est pas libre.
+  call(id, day) {
+    const e = this.team.find((x) => x.def.id === id), svc = this.game.service;
+    if (!e) return;
+    const i = e.calls.indexOf(day);
+    if (i >= 0) { e.calls.splice(i, 1); this.game.msg(`${e.def.name} : appel annulé.`); }
+    else if (day === svc.day && e.noAnswer === day) return;
+    else if (day === svc.day && Math.random() < 0.25) { e.noAnswer = day; this.game.msg(`${e.def.name} ne répond pas : appelé trop tard pour aujourd’hui. Appelle la veille pour être sûr.`); }
+    else { e.calls.push(day); this.game.msg(`${e.def.name} viendra ${day === svc.day ? 'aujourd’hui' : 'demain'} : ${this.wageOf(e)} $ pour la journée.`); }
+    svc.save();
+  }
+  // Salaires de la journée : seulement ceux qui travaillent ce jour-là.
   wages() {
-    return this.team.reduce((n, e) => n + e.def.wage, 0);
+    return this.team.filter((e) => this.present(e)).reduce((n, e) => n + this.wageOf(e), 0);
   }
   // Fin de journée : chaque salaire est payé et inscrit au journal.
   payDay() {
-    for (const e of this.team) this.game.service.book('salaire', `Salaire de ${e.def.name}`, -e.def.wage);
-    return this.wages();
+    const paid = this.wages();
+    for (const e of this.team) if (this.present(e)) this.game.service.book('salaire', `Salaire de ${e.def.name}${e.mode === 'appel' ? ' (sur appel)' : e.mode === 'partiel' ? ' (temps partiel)' : ''}`, -this.wageOf(e));
+    return paid;
   }
 
   // Abandonne la tâche en cours : le client redevient libre, le sous-marin commencé reste sur la planche.
@@ -380,6 +417,13 @@ export class Staff {
 
   update(dt) {
     for (const e of this.team) {
+      // pas à l'horaire aujourd'hui : il n'est pas au resto
+      const here = this.present(e);
+      if (e.group.visible !== here) {
+        e.group.visible = here;
+        if (here) this.place(e, true); else this.drop(e);
+      }
+      if (!here) continue;
       if (e.post === 'sousmarins') this.workSubs(e, dt);
       else if (e.post === 'caisse') this.workCash(e, dt);
       else if (e.post === 'preparation') this.workPrep(e, dt);

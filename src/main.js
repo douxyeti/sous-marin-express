@@ -401,6 +401,8 @@ async function boot() {
       `<dt>Clients servis</dt><dd>${s.servis} / ${s.clients}</dd>` +
       `<dt>Partis sans être servis</dt><dd>${s.partis}${s.tropCher ? ` (dont ${s.tropCher} pour le prix)` : ''}</dd>` +
       (s.plaintesOk || s.plaintesKo ? `<dt>Plaintes</dt><dd>${s.plaintesOk} réglée${s.plaintesOk > 1 ? 's' : ''}, ${s.plaintesKo} perdue${s.plaintesKo > 1 ? 's' : ''}</dd>` : '') +
+      (s.speciaux ? `<dt>Vendus en spécial</dt><dd>${s.speciaux}</dd>` : '') +
+      (s.bus ? `<dt>Autobus de ${s.bus.n} clients</dt><dd>${s.bus.gone ? `${s.bus.gone} reparti${s.bus.gone > 1 ? 's' : ''} sans manger, pas de prime` : `tous servis, prime de ${prix(s.bus.prime)}`}</dd>` : '') +
       `<dt>Note moyenne</dt><dd>${s.noteMoyenne} %</dd>` +
       `<dt>Ventes</dt><dd>${prix(s.ventes)}</dd>` +
       `<dt>Pourboires</dt><dd>${prix(s.pourboires)}</dd>` +

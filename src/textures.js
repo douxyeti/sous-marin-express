@@ -350,11 +350,12 @@ function menuSubs(title, items) {
     g.fillStyle = '#fff6e6';
     g.font = `800 ${px(40)}px "Segoe UI", Arial, sans-serif`;
     g.fillText(it.name, 36, y, W - 400);
-    g.fillStyle = '#b9b0a2';
-    g.font = `400 ${px(25)}px "Segoe UI", Arial, sans-serif`;
-    g.fillText(it.desc, 36, y + 40 * s, W - 72);
+    const sp = it.special;
+    g.fillStyle = sp ? '#ff9a5c' : '#b9b0a2';
+    g.font = `${sp ? 800 : 400} ${px(25)}px "Segoe UI", Arial, sans-serif`;
+    g.fillText(sp ? `★ SPÉCIAL −${sp.pct} % · au lieu de ${prix(sp.was6)} · ${sp.until}` : it.desc, 36, y + 40 * s, W - 72);
     g.textAlign = 'right';
-    g.fillStyle = '#fff6e6';
+    g.fillStyle = sp ? '#ffd35a' : '#fff6e6';
     g.font = `700 ${px(34)}px "Segoe UI", Arial, sans-serif`;
     g.fillText(prix(it.p6), W - 190, y);
     g.fillText(prix(it.p12), W - 36, y);

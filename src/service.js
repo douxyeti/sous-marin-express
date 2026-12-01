@@ -11,6 +11,11 @@ const SAVE_KEY = 'sous-marin-express.v1';
 // Achalandage selon le jour : calme en début de semaine, fort le vendredi et le samedi.
 const WEEK = [['Lundi', 0.7], ['Mardi', 0.8], ['Mercredi', 0.9], ['Jeudi', 1.0], ['Vendredi', 1.4], ['Samedi', 1.5], ['Dimanche', 1.1]];
 const BASE_CLIENTS = 7;
+// Jours achalandés : un jour férié tous les 11 jours (presque le double de clients), une semaine de vacances par mois.
+const HOLIDAYS = ['Fête nationale', 'Fête du Travail', 'Action de grâce', 'Congé de Pâques', 'Journée des Patriotes', 'Fête du Canada'];
+const SPECIAL_MAX = 2; // spéciaux en même temps
+const BUS_CHANCE = 0.25; // un matin sur quatre, un organisme appelle pour un autobus le lendemain
+const BUS_BONUS = 2; // prime par client de l'autobus, si aucun ne repart sans être servi
 const MORNING_STOCK = 24; // morceaux par bac le tout premier jour ; ensuite, c'est au joueur de commander
 const START_CASH = 60;
 const LANE = 0.9; // couloir de la salle, parallèle au comptoir
@@ -84,7 +89,7 @@ const withFlavor = (sd) => {
 };
 const TRIO_DISCOUNT = Math.round((SIDES[1].price + SIDES[2].price - TRIO_PRICE) * 100) / 100;
 // Comment le client dit ce qu'il veut.
-const say = (o) => (o.salad ? `une ${o.label.toLowerCase()}` : `${o.item.name}, ${o.size} pouces`);
+const say = (o) => (o.special ? 'le spécial : ' : '') + (o.salad ? `une ${o.label.toLowerCase()}` : `${o.item.name}, ${o.size} pouces`);
 // Le client qui ne veut qu'un seul article : un biscuit, des croustilles ou un breuvage. Pas de sous-marin.
 function onlyOrder() {
   const sd = withFlavor(pickOne(SIDES));
@@ -92,7 +97,7 @@ function onlyOrder() {
 }
 // `plain` : sans accompagnement (le deuxième sous-marin d'une commande double).
 function makeOrder(day, svc, forced, plain) {
-  const item = forced || pickOne(MENU);
+  const item = forced || svc.pickItem(); // un sous-marin en spécial est choisi trois fois plus souvent
   const size = Math.random() < 0.7 ? 6 : 12, k = size / 6;
   const bread = pickOne(BREADS);
   // une création du patron peut imposer son fromage ; sinon le client choisit (ou n'en prend pas)
@@ -119,9 +124,9 @@ function makeOrder(day, svc, forced, plain) {
     const n6 = {};
     for (const [id, n] of Object.entries(needs)) n6[id] = Math.max(1, Math.round(n / k));
     n6.laitue = SALAD_LETTUCE;
-    return { here: Math.random() < HERE_CHANCE, trio, item, salad: true, label: `Salade ${item.name.toLowerCase()}`, size: 6, bread: BOL, toasted: false, needs: n6, sides, sauces, sauceMin: SAUCE_MIN, price: svc.priceOf(item, 6) + SALAD_EXTRA };
+    return { here: Math.random() < HERE_CHANCE, trio, special: !!svc.specialOf(item), item, salad: true, label: `Salade ${item.name.toLowerCase()}`, size: 6, bread: BOL, toasted: false, needs: n6, sides, sauces, sauceMin: SAUCE_MIN, price: svc.priceOf(item, 6) + SALAD_EXTRA };
   }
-  return { here: Math.random() < HERE_CHANCE, trio, item, label: item.name, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
+  return { here: Math.random() < HERE_CHANCE, trio, special: !!svc.specialOf(item), item, label: item.name, size, bread, toasted, needs, sides, sauces, sauceMin: SAUCE_MIN * k, price: svc.priceOf(item, size) };
 }
 
 // Note sur 100 et liste de ce qui cloche.
@@ -188,6 +193,9 @@ export class Service {
     this.best = save.best || 0;
     this.prices = { ...(save.prices || {}) }; // prix de vente du 6 pouces, par sous-marin
     this.sales = save.sales || {}; // ventes et refus depuis le dernier changement de prix
+    this.specials = Array.isArray(save.specials) ? save.specials : []; // { id, pct, until, sold } : rabais jusqu'au jour `until` compris
+    this.bus = save.bus || null; // { day, n, ok, came, left, gone } : visite d'un autobus
+    this.spDay = 0; // sous-marins vendus en spécial aujourd'hui
     this.lost = save.lost || null; // { day, n } : clients en moins ce jour-là, à cause des plaintes mal réglées la veille
     // le menu du patron : ses créations, et les sous-marins de départ qu'il a retirés
     this.menu = { custom: Array.isArray(save.menu?.custom) ? save.menu.custom : [], off: Array.isArray(save.menu?.off) ? save.menu.off : [], next: save.menu?.next || 1 };
@@ -238,9 +246,9 @@ export class Service {
   }
   // Tout ce qui est gardé d'une visite à l'autre.
   payload() {
-    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, lost: this.lost, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
+    return { day: this.day, cash: this.cash, best: this.best, stock: this.game.inv.stock, ledger: this.ledger, prices: this.prices, sales: this.sales, menu: this.menu, lost: this.lost, specials: this.specials, bus: this.bus, crates: this.game.delivery ? this.game.delivery.list() : this.savedCrates, prep: this.game.prep ? this.game.prep.list() : this.savedPrep, bakery: this.game.bakery ? this.game.bakery.list() : this.savedBakery, staff: this.game.staff ? this.game.staff.list() : this.savedStaff,
       // la journée en cours : les clients présents ne sont pas comptés, ils reviendront après un redémarrage
-      prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, plaintes: this.plaintes, open: this.open } : this.savedProg || null,
+      prog: this.running ? { day: this.day, total: this.total, spawned: Math.max(0, this.spawned - this.line.length), results: this.results, dayCash: this.dayCash, dayTips: this.dayTips, spent: this.spent || 0, plaintes: this.plaintes, spDay: this.spDay, open: this.open } : this.savedProg || null,
       wip: this.wip() };
   }
   // Ce qui est sorti du stock sans être encore vendu (sous-marins commencés, pains sur le comptoir, poignée en main,
@@ -312,24 +320,77 @@ export class Service {
 
   // ----- semaine -----
   weekday(day) {
-    const [name, factor] = WEEK[(day - 1) % 7];
-    return { name, factor };
+    const [name, base] = WEEK[(day - 1) % 7], ev = this.eventOf(day);
+    return { name, factor: base * (ev ? ev.factor : 1), event: ev ? ev.name : '' };
+  }
+  // Jour férié ou vacances : plus de monde ce jour-là. Connu d'avance, comme un vrai calendrier.
+  eventOf(day) {
+    if (day > 3 && day % 11 === 0) return { name: HOLIDAYS[(day / 11 - 1) % HOLIDAYS.length], factor: 1.8 };
+    if (day > 7 && (day - 1) % 28 >= 16 && (day - 1) % 28 <= 20) return { name: 'Vacances scolaires', factor: 1.4 };
+    return null;
   }
   // Secondes avant le prochain client : au hasard, comme dans un vrai resto. Souvent un creux, parfois
   // deux personnes qui entrent ensemble, de temps en temps une longue accalmie. Jour occupé : plus serré.
   nextArrival() {
+    if (this.bus?.day === this.day && this.bus.left > 0) return 1.5 + Math.random() * 2; // l'autobus se vide : ils entrent à la file
     const f = this.weekday(this.day).factor;
     if (Math.random() < 0.12) return 3 + Math.random() * 3; // deux clients arrivés ensemble
     return Math.min(90, 10 - Math.log(1 - Math.random()) * 26) / f;
   }
   forecast(day) {
-    return Math.round(BASE_CLIENTS * this.weekday(day).factor);
+    // un spécial attire du monde : 1 client de plus par tranche de 10 % de rabais
+    const sp = this.specials.filter((s) => s.until >= day).reduce((n, s) => n + s.pct / 10, 0);
+    const bus = this.bus && this.bus.day === day && this.bus.ok ? this.bus.n : 0;
+    return Math.round(BASE_CLIENTS * this.weekday(day).factor + sp) + bus;
+  }
+
+  // ----- spéciaux : un rabais pour un temps limité -----
+  specialOf(item) {
+    return this.specials.find((s) => s.id === item.id && s.until >= this.day) || null;
+  }
+  untilText(sp) {
+    return sp.until <= this.day ? 'aujourd’hui seulement' : `jusqu’à ${this.weekday(sp.until).name.toLowerCase()}`;
+  }
+  startSpecial(id, pct, days) {
+    if (!MENU.some((m) => m.id === id)) return 'Ce sous-marin n’est plus au menu.';
+    const others = this.specials.filter((s) => s.id !== id && s.until >= this.day);
+    if (others.length >= SPECIAL_MAX) return `${SPECIAL_MAX} spéciaux au plus en même temps. Arrêtes-en un d’abord.`;
+    this.specials = [...others, { id, pct, until: this.day + days - 1, sold: 0 }];
+    if (this.running && this.open) this.total += pct / 10; // lancé en pleine journée : les clients de plus viennent dès aujourd'hui
+    this.refreshMenus();
+    this.save();
+    return '';
+  }
+  stopSpecial(id) {
+    this.specials = this.specials.filter((s) => s.id !== id);
+    this.refreshMenus();
+    this.save();
+  }
+  // Le sous-marin qu'un client choisit : au hasard, trois fois plus souvent un spécial.
+  pickItem() {
+    const w = MENU.map((m) => (this.specialOf(m) ? 3 : 1));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < MENU.length; i++) if ((r -= w[i]) < 0) return MENU[i];
+    return MENU[MENU.length - 1];
+  }
+  // ----- autobus : un organisme appelle la veille, le patron accepte ou refuse -----
+  answerBus(ok) {
+    if (!this.bus || this.bus.ok != null) return;
+    this.bus.ok = !!ok;
+    this.game.msg(ok ? `Autobus accepté : ${this.bus.n} clients de plus demain. Prévois du stock et du renfort.` : 'Autobus refusé : le groupe ira ailleurs.');
+    this.save();
   }
 
   // ----- prix de vente, fixés par le joueur -----
-  priceOf(item, size = 6) {
+  // prix normal, fixé par le patron
+  basePrice(item, size = 6) {
     const p6 = this.prices[item.id] ?? item.p6;
     return size === 6 ? p6 : Math.round(p6 * (item.p12 / item.p6) * 100) / 100;
+  }
+  // prix demandé au client : le prix normal, moins le rabais s'il est en spécial
+  priceOf(item, size = 6) {
+    const p = this.basePrice(item, size), sp = this.specialOf(item);
+    return sp ? Math.round(p * (100 - sp.pct)) / 100 : p;
   }
   setPrice(id, p6) {
     const p = Math.max(1, Math.min(30, Math.round(p6 * 4) / 4)); // par tranches de 25 cents
@@ -346,6 +407,7 @@ export class Service {
     MENU.length = 0;
     for (const m of BASE_MENU) if (!off.has(m.id)) MENU.push(m);
     for (const c of this.menu.custom) { RECIPES[c.id] = c.meats; MENU.push(c); }
+    this.specials = this.specials.filter((s) => MENU.some((m) => m.id === s.id)); // un sous-marin retiré n'est plus en spécial
   }
   // Crée ou modifie une création. `d` : { id, name, meats, cheese, veg, grille, price, fair }. Renvoie un message d'erreur, ou rien.
   saveSub(d) {
@@ -396,7 +458,13 @@ export class Service {
     return '';
   }
   refreshMenus() {
-    refreshMenuPrices(this.game.T, MENU.map((m) => ({ ...m, p6: this.priceOf(m, 6), p12: this.priceOf(m, 12) })));
+    const items = MENU.map((m) => {
+      const sp = this.specialOf(m);
+      return { ...m, p6: this.priceOf(m, 6), p12: this.priceOf(m, 12), special: sp ? { pct: sp.pct, was6: this.basePrice(m, 6), until: this.untilText(sp) } : null };
+    });
+    refreshMenuPrices(this.game.T, items);
+    // l'affiche de la vitrine, lisible de la rue
+    this.game.world?.poster?.set(items.filter((m) => m.special).map((m) => ({ name: m.name, price: prix(m.p6), pct: m.special.pct, until: m.special.until })));
   }
   count(id, key) {
     const s = this.sales[id] || (this.sales[id] = { v: 0, r: 0 });
@@ -430,7 +498,7 @@ export class Service {
     const p = this.savedProg;
     this.savedProg = null;
     if (p && p.day === this.day) {
-      Object.assign(this, { total: p.total, spawned: p.spawned, results: p.results || [], dayCash: p.dayCash || 0, dayTips: p.dayTips || 0, spent: p.spent || 0, plaintes: p.plaintes || { ok: 0, ko: 0 } });
+      Object.assign(this, { total: p.total, spawned: p.spawned, results: p.results || [], dayCash: p.dayCash || 0, dayTips: p.dayTips || 0, spent: p.spent || 0, plaintes: p.plaintes || { ok: 0, ko: 0 }, spDay: p.spDay || 0 });
       if (!p.open && p.spawned > 0) this.total = this.spawned; // resto déjà refermé : plus personne n'entre
       this.spawnIn = 3;
       this.running = true;
@@ -441,6 +509,24 @@ export class Service {
     if (this.morning()?.day !== this.day) { try { localStorage.setItem(SAVE_KEY + '.matin', JSON.stringify(this.payload())); } catch { /* stockage indisponible */ } }
     // les clients repartis fâchés hier en ont parlé : autant de clients en moins aujourd'hui
     const less = this.lost?.day === this.day ? this.lost.n : 0;
+    let extra = '';
+    // spéciaux terminés : le prix normal revient
+    const ended = this.specials.filter((s) => s.until < this.day);
+    if (ended.length) {
+      this.specials = this.specials.filter((s) => s.until >= this.day);
+      extra += ` Spécial terminé : ${ended.map((s) => (MENU.find((m) => m.id === s.id)?.name || 'sous-marin') + ` (${s.sold} vendu${s.sold > 1 ? 's' : ''})`).join(', ')}.`;
+    }
+    this.spDay = 0;
+    // autobus : une offre restée sans réponse est perdue ; un matin sur quatre, un organisme appelle pour demain
+    if (this.bus && (this.bus.day < this.day || (this.bus.day === this.day && !this.bus.ok))) this.bus = null;
+    if (this.bus?.day === this.day) extra += ` Aujourd’hui : l’autobus de ${this.bus.n} clients.`;
+    else if (!this.bus && this.day >= 2 && Math.random() < BUS_CHANCE) {
+      this.bus = { day: this.day + 1, n: 10 + Math.floor(Math.random() * 9), ok: null };
+      extra += ` ☎ Un organisme appelle : un autobus de ${this.bus.n} clients demain. Réponds sur la tablette.`;
+    }
+    const ev = this.eventOf(this.day);
+    if (ev) extra += ` ${ev.name} : journée achalandée.`;
+    this.refreshMenus();
     this.total = Math.max(1, this.forecast(this.day) - less);
     this.plaintes = { ok: 0, ko: 0 };
     this.spawned = 0;
@@ -451,7 +537,7 @@ export class Service {
     this.spawnIn = 2.5;
     this.running = true;
     this.setOpen(false);
-    this.game.msg(`${this.weekday(this.day).name}, jour ${this.day} : environ ${this.total} clients attendus${less ? ` (${less} de moins : plainte${less > 1 ? 's' : ''} mal réglée${less > 1 ? 's' : ''} hier)` : ''}. Le resto est fermé.`);
+    this.game.msg(`${this.weekday(this.day).name}, jour ${this.day} : environ ${this.total} clients attendus${less ? ` (${less} de moins : plainte${less > 1 ? 's' : ''} mal réglée${less > 1 ? 's' : ''} hier)` : ''}. Le resto est fermé.${extra}`);
   }
 
   // ----- pancarte de la porte -----
@@ -499,6 +585,7 @@ export class Service {
     c.patienceMax = (order.size === 6 ? 420 : 600) * Math.max(0.75, 1 - (this.day - 1) * 0.04) * (c.queue.length ? 1.7 : 1);
     c.patience = c.patienceMax;
     c.hit.userData.owner = { customer: c };
+    if (this.bus?.day === this.day && this.bus.left > 0) { this.bus.left--; c.bus = true; } // un passager de l'autobus
     this.game.scene.add(group);
     this.line.push(c);
     this.spawned++;
@@ -595,6 +682,14 @@ export class Service {
     // sauvegarde régulière : l'avancement de la journée est toujours à jour
     if ((this.autosave = (this.autosave || 0) + dt) > 4) { this.autosave = 0; this.save(); }
     // arrivées
+    // l'autobus : vers le milieu de la journée, tout le groupe entre à la file
+    const bus = this.bus && this.bus.day === this.day && this.bus.ok ? this.bus : null;
+    if (bus && !bus.came && this.open && this.spawned >= Math.floor((this.total - bus.n) * 0.4)) {
+      Object.assign(bus, { came: true, left: bus.n, gone: 0 });
+      this.spawnIn = Math.min(this.spawnIn, 2);
+      this.game.sound?.play('clochette');
+      this.game.msg(`L’autobus arrive : ${bus.n} clients d’un coup !`);
+    }
     if (this.open && this.spawned < this.total && this.line.length < 5) {
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) {
@@ -739,6 +834,7 @@ export class Service {
     c.fig?.setMood(-1);
     this.line.splice(this.line.indexOf(c), 1);
     if (c.sandwich) c.sandwich.owner = null;
+    if (c.bus && this.bus) this.bus.gone = (this.bus.gone || 0) + 1; // un passager reparti sans manger : pas de prime de groupe
     if (c.sandwich2) { c.sandwich2.owner = null; c.sandwich2 = null; }
     this.leaving.push(c);
     this.results.push({ score: 0, left: true });
@@ -868,6 +964,7 @@ export class Service {
       c.resRef = { score: r.score };
       this.results.push(c.resRef);
       for (const p of c.parts) this.count(p.order.item.id, 'v');
+      for (const p of c.parts) if (p.order.special) { const sp = this.specials.find((s) => s.id === p.order.item.id); if (sp) sp.sold++; this.spDay++; }
       c.paid = this.billOf(c);
       // mal servi : une fois sur deux, il reviendra se plaindre
       if (!c.order.only && c.parts.length && r.score < 60 && Math.random() < COMPLAIN_CHANCE) Object.assign(c, { willComplain: true, complainIn: 2.5 });
@@ -1021,12 +1118,20 @@ export class Service {
     this.running = false;
     this.setOpen(false);
     this.clearTrays(); // ménage du soir
+    // l'autobus : tout le groupe a été servi, l'organisme laisse une prime
+    let busInfo = null;
+    if (this.bus && this.bus.day === this.day && this.bus.came) {
+      const prime = this.bus.gone ? 0 : BUS_BONUS * this.bus.n;
+      if (prime) { this.book('vente', 'Prime de groupe (autobus)', prime); this.dayCash += prime; }
+      busInfo = { n: this.bus.n, gone: this.bus.gone || 0, prime };
+    }
+    if (this.bus && this.bus.day <= this.day) this.bus = null;
     const salaires = this.game.staff?.payDay() || 0; // les salaires sortent de la caisse, ligne par ligne au journal
     const served = this.results.filter((r) => !r.left);
     const avg = served.length ? Math.round(served.reduce((a, r) => a + r.score, 0) / served.length) : 0;
     const summary = {
       jour: this.day, clients: this.total, servis: served.length, partis: this.results.length - served.length,
-      tropCher: this.results.filter((r) => r.price).length, plaintesOk: this.plaintes.ok, plaintesKo: this.plaintes.ko,
+      tropCher: this.results.filter((r) => r.price).length, plaintesOk: this.plaintes.ok, plaintesKo: this.plaintes.ko, speciaux: this.spDay || 0, bus: busInfo,
       ventes: this.dayCash, pourboires: this.dayTips, achats: this.spent || 0, salaires, noteMoyenne: avg, caisse: this.cash,
     };
     this.best = Math.max(this.best, avg);
@@ -1039,6 +1144,8 @@ export class Service {
   // ----- billet de commande, mis à jour en direct -----
   drawTicket() {
     const c = this.active;
+    // commande de deux sous-marins encore à faire : billet large, une colonne par sous-marin
+    this.ticketEl.classList.toggle('duo', !!c && c.state === 'commande' && c.queue.length > 0);
     if (this.running) this.statsEl.textContent = `${this.weekday(this.day).name} · Jour ${this.day} · Client ${Math.min(this.results.length + 1, this.total)}/${this.total} · ${prix(this.cash)}`;
     if (!c || (c.state === 'entre' && this.atCounter().length < 2)) {
       // resto fermé, personne en salle : on rappelle quoi faire
@@ -1067,7 +1174,7 @@ export class Service {
       : '';
     const nSubs = c.parts.length + c.queue.length + (c.state === 'paie' ? 0 : 1);
     const rang = nSubs > 1 ? (c.state === 'paie' ? ` · ${nSubs} sous-marins` : ` · ${c.parts.length + 1} de ${nSubs}`) : '';
-    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad || o.only ? o.label : o.item.name} <span>${o.only ? 'un seul article' : (o.salad ? 'bol' : o.size + ' po') + rang + (o.trio ? ' · TRIO' : '')} · ${c.redo ? 'À REFAIRE, gratuit' : o.here ? 'sur place' : 'pour emporter'}</span></h2>`;
+    html += `<h2><i class="num" style="--c:${SLOT_COLORS[c.slot]}">${c.slot + 1}</i>${o.salad || o.only ? o.label : o.item.name} <span>${o.only ? 'un seul article' : (o.salad ? 'bol' : o.size + ' po') + rang + (o.trio ? ' · TRIO' : '') + (o.special ? ' · SPÉCIAL' : '')} · ${c.redo ? 'À REFAIRE, gratuit' : o.here ? 'sur place' : 'pour emporter'}</span></h2>`;
     if (c.state === 'paie' && o.only) {
       const due = o.sides.filter((sd) => !c.given[sd.key]);
       html += '<ul>' + (due.length ? due.map((sd) => `<li>${sd.name} à remettre</li>`).join('') : '<li class="ok">Remis au client</li>') + `</ul><p class="pay">À encaisser : ${prix(due.length ? o.sides[0].price : this.billOf(c))}</p>`;
@@ -1084,7 +1191,7 @@ export class Service {
       const titre = (x) => (x.salad ? x.label : `${x.item.name} ${x.size} po`);
       if (nSubs > 1) {
         c.parts.forEach((p, i) => { html += `<p class="part done">✓ Sous-marin ${i + 1} de ${nSubs} : ${titre(p.order)} — remis (${p.res.score} %)</p>`; });
-        html += `<p class="part now">➜ Sous-marin ${c.parts.length + 1} de ${nSubs} : <b>${titre(o)}</b></p>`;
+        html += (c.queue.length ? '<div class="duo"><div class="col">' : '') + `<p class="part now">Sous-marin ${c.parts.length + 1} de ${nSubs} : <b>${titre(o)}</b></p>`;
       }
       const out = this.shortages(c);
       // La liste d'un sous-marin, avec ses propres compteurs. `miss` reçoit ce qui lui manque encore.
@@ -1110,16 +1217,18 @@ export class Service {
       };
       html += '<ul>' + list(o, s, rest, true);
       const t = sum?.grillage || 0;
-      for (const sd of o.sides) html += row((c.given[sd.key] || 0) >= 1, `${sd.name} (${o.trio ? 'trio, ' : ''}à la caisse)`);
+      let avec = '';
+      for (const sd of o.sides) avec += row((c.given[sd.key] || 0) >= 1, `${sd.name} (${o.trio ? 'trio, ' : ''}à la caisse)`);
       // prochaine étape, pour guider
       const done = (id) => (sum?.morceaux[id] || 0) >= o.needs[id];
       const meatCheese = Object.keys(o.needs).filter((id) => !(id in VEG_PORTION));
       const veg = Object.keys(o.needs).filter((id) => id in VEG_PORTION);
       let tip;
       if (c.worker) tip = `${c.worker.def.name} s’en occupe`;
+      else if (c.queue.length && !s) tip = 'Deux sous-marins : fais-les dans l’ordre que tu veux, ou les deux en même temps. Prends un pain et ouvre-le';
       else if (!s && o.salad) tip = 'Touche la pile de bols à salade, au bout droit du comptoir';
       else if (!s) tip = `Prends un pain ${o.bread.short.toLowerCase()} dans l’armoire à pain, puis ouvre-le au couteau` + (o.size === 6 ? ' (coupe-le d’abord en deux)' : '');
-      else if (s.wrapped) tip = c.queue.length ? 'Remets-le au client, à sa place au comptoir. Puis fais le suivant' : 'Remets-le au client, à la caisse';
+      else if (s.wrapped) tip = c.queue.length ? 'Remets-le au client quand tu veux, à sa place au comptoir' : 'Remets-le au client, à la caisse';
       else if (!s.open) tip = 'Emballe-le sur la pile de papier';
       else if (!meatCheese.every(done)) tip = 'Ajoute la viande et le fromage';
       else if (o.toasted && t < 0.75) tip = 'Passe-le au four (12 secondes)';
@@ -1130,11 +1239,11 @@ export class Service {
       let suite = '', rests = '';
       c.queue.forEach((q, i) => {
         const n = c.parts.length + 2 + i, s2 = i === 0 ? c.sandwich2 : null, miss = [];
-        suite += `<p class="part next${s2 ? ' live' : ''}">Sous-marin ${n} de ${nSubs} : <b>${titre(q)}</b> — ${s2 ? 'commencé aussi' : 'ensuite'}</p><ul class="next${s2 ? ' live' : ''}">${list(q, s2, miss, false)}</ul>`;
-        rests += `<p class="rest">N° ${n} de ${nSubs}, ${titre(q)} — ${s2 ? miss.join(' · ') || 'Tout y est' : 'à faire ensuite'}</p>`;
+        suite += `<div class="col"><p class="part now">Sous-marin ${n} de ${nSubs} : <b>${titre(q)}</b></p><ul>${list(q, s2, miss, false)}</ul></div>`;
+        rests += `<p class="rest">N° ${n} de ${nSubs}, ${titre(q)} — ${miss.join(' · ') || 'Tout y est'}</p>`;
       });
       const quel = nSubs > 1 ? `N° ${c.parts.length + 1} de ${nSubs}, ${titre(o)} — ` : '';
-      html += `</ul>${suite}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p>${rests}<p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
+      html += `</ul>${c.queue.length ? '</div>' : ''}${suite}${c.queue.length ? '</div>' : ''}${avec ? `<ul class="avec">${avec}</ul>` : ''}<p class="rest">${quel}${rest.length ? rest.join(' · ') : 'Tout y est'}</p>${rests}<p class="tip">➜ ${tip}</p><div class="bar"><i style="width:${Math.max(0, (c.patience / c.patienceMax) * 100).toFixed(0)}%"></i></div>`;
     }
     html += `<p class="more">${this.ticketEl.classList.contains('open') ? '▴ toucher pour replier' : '▾ toucher pour voir la commande'}</p>`;
     if (html !== this.ticketHtml) {

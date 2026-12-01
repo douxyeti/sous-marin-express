@@ -32,10 +32,15 @@ export class Tablet {
     this.accEl.addEventListener('click', (e) => {
       const mb = e.target.closest('button[data-m]');
       if (mb) { this.menuClick(mb.dataset); return; }
-      const st = e.target.closest('button[data-hire],button[data-fire],button[data-post],button[data-task]');
+      const sb = e.target.closest('button[data-sp]');
+      if (sb) { this.spClick(sb.dataset); return; }
+      const st = e.target.closest('button[data-hire],button[data-fire],button[data-post],button[data-task],button[data-mode],button[data-wd],button[data-call]');
       if (st) {
         const staff = this.game.staff;
-        if (st.dataset.task) staff.toggleTask(st.dataset.who, st.dataset.task);
+        if (st.dataset.mode) staff.setMode(st.dataset.who, st.dataset.mode);
+        else if (st.dataset.wd) staff.toggleDay(st.dataset.who, Number(st.dataset.wd));
+        else if (st.dataset.call) staff.call(st.dataset.who, Number(st.dataset.call));
+        else if (st.dataset.task) staff.toggleTask(st.dataset.who, st.dataset.task);
         else if (st.dataset.hire) staff.hire(st.dataset.hire);
         else if (st.dataset.fire) staff.fire(st.dataset.fire);
         else staff.setPost(st.dataset.who, st.dataset.post);
@@ -45,12 +50,16 @@ export class Tablet {
       const b = e.target.closest('button[data-price]');
       if (!b) return;
       const it = MENU.find((m) => m.id === b.dataset.price);
-      this.game.service.setPrice(it.id, this.game.service.priceOf(it, 6) + Number(b.dataset.d));
+      this.game.service.setPrice(it.id, this.game.service.basePrice(it, 6) + Number(b.dataset.d));
       this.render();
     });
     for (const b of document.querySelectorAll('#tablet .tabs button'))
       b.addEventListener('click', () => { this.tab = b.dataset.tab; this.render(); });
     document.getElementById('tab-close').addEventListener('click', () => this.close());
+    document.getElementById('tab-forecast').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-bus]');
+      if (b) { this.game.service.answerBus(b.dataset.bus === '1'); this.render(); }
+    });
     document.getElementById('tab-auto').addEventListener('click', () => { this.suggest(); this.render(); });
     this.orderBtn.addEventListener('click', () => this.order());
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.isOpen) this.close(); });
@@ -239,19 +248,49 @@ export class Tablet {
     this.accEl.innerHTML = html;
   }
 
+  // ----- spéciaux -----
+  spClick(ds) {
+    const svc = this.game.service, d = this.spDraft;
+    this.spNote = '';
+    if (ds.sp === 'open') this.spDraft = { id: ds.id, pct: 20, days: 3 };
+    else if (ds.sp === 'stop') svc.stopSpecial(ds.id);
+    else if (ds.sp === 'cancel') this.spDraft = null;
+    else if (!d) return;
+    else if (ds.sp === 'pct') d.pct = Number(ds.v);
+    else if (ds.sp === 'days') d.days = Number(ds.v);
+    else if (ds.sp === 'go') {
+      this.spNote = svc.startSpecial(d.id, d.pct, d.days);
+      if (!this.spNote) {
+        const it = MENU.find((m) => m.id === d.id);
+        this.game.msg(`Spécial lancé : ${it.name} à ${prix(svc.priceOf(it, 6))}. C’est affiché au mur et dans la vitrine.`);
+        this.spDraft = null;
+      }
+    }
+    this.render();
+  }
   renderPrices() {
-    const svc = this.game.service;
-    let html = '<p class="aide">Tu fixes le prix du 6 pouces ; le 12 pouces suit. Un client repart si c’est trop cher pour lui.</p>';
-    html += '<table><tr><th>Sous-marin</th><th>Coût</th><th>Ton prix (6 po)</th><th>12 po</th><th>Marge</th><th>Ventes</th><th>Refus</th></tr>';
+    const svc = this.game.service, d = this.spDraft;
+    let html = '<p class="aide">Tu fixes le prix du 6 pouces ; le 12 pouces suit. Un client repart si c’est trop cher pour lui. Un <b>spécial</b> baisse le prix pour un temps limité : il est annoncé au mur et dans la vitrine, il attire plus de clients, et ils le commandent plus souvent.</p>';
+    if (this.spNote) html += `<p class="balance ko">${this.spNote}</p>`;
+    html += '<table><tr><th>Sous-marin</th><th>Coût</th><th>Ton prix (6 po)</th><th>12 po</th><th>Marge</th><th>Ventes</th><th>Refus</th><th>Spécial</th></tr>';
+    const chip = (k, v, label, on) => `<button type="button" data-sp="${k}" data-v="${v}" class="${on ? 'on' : ''}">${label}</button>`;
     for (const it of MENU) {
-      const p = svc.priceOf(it, 6), c = this.costOf(it), s = svc.sales[it.id] || { v: 0, r: 0 };
+      const base = svc.basePrice(it, 6), p = svc.priceOf(it, 6), c = this.costOf(it), s = svc.sales[it.id] || { v: 0, r: 0 }, sp = svc.specialOf(it);
       const avis = s.r > s.v && s.r >= 2 ? '<i class="neg">trop cher : baisse</i>' : s.r === 0 && s.v >= 3 ? '<i class="pos">se vend bien</i>' : '';
       html += `<tr><td>${it.name}${avis ? '<br>' + avis : ''}</td><td>${prix(c)}</td>` +
-        `<td class="qte"><button type="button" data-price="${it.id}" data-d="-0.25" aria-label="Moins cher">−</button><b>${prix(p)}</b>` +
+        `<td class="qte"><button type="button" data-price="${it.id}" data-d="-0.25" aria-label="Moins cher">−</button><b>${prix(base)}</b>` +
         `<button type="button" data-price="${it.id}" data-d="0.25" aria-label="Plus cher">+</button></td>` +
-        `<td>${prix(svc.priceOf(it, 12))}</td><td><b class="${p - c < 0 ? 'neg' : 'pos'}">${prix(p - c)}</b></td><td>${s.v}</td><td>${s.r}</td></tr>`;
+        `<td>${prix(svc.basePrice(it, 12))}</td><td><b class="${p - c < 0 ? 'neg' : 'pos'}">${prix(p - c)}</b></td><td>${s.v}</td><td>${s.r}</td>` +
+        `<td class="mact">${sp ? `<i class="pos">−${sp.pct} % : ${prix(p)}<br>${svc.untilText(sp)} · ${sp.sold} vendu${sp.sold > 1 ? 's' : ''}</i><br><button type="button" data-sp="stop" data-id="${it.id}">Arrêter</button>` : `<button type="button" data-sp="open" data-id="${it.id}">Spécial</button>`}</td></tr>`;
+      if (d && d.id === it.id) {
+        const sp6 = Math.round(base * (100 - d.pct)) / 100;
+        html += `<tr class="spform"><td colspan="8"><b>Spécial sur ${it.name}</b><div class="mchips"><span>Rabais :</span>${[10, 20, 30].map((v) => chip('pct', v, `−${v} %`, d.pct === v)).join('')}</div>` +
+          `<div class="mchips"><span>Durée :</span>${[[1, 'Aujourd’hui seulement'], [3, '3 jours'], [7, '7 jours']].map(([v, t]) => chip('days', v, t, d.days === v)).join('')}</div>` +
+          `<p>Prix en spécial : <b>${prix(sp6)}</b> au lieu de ${prix(base)} · marge par sous-marin : <b class="${sp6 - c < 0 ? 'neg' : 'pos'}">${prix(sp6 - c)}</b> · environ ${d.pct / 10} client${d.pct > 10 ? 's' : ''} de plus par jour.</p>` +
+          '<div class="mfin"><button type="button" class="mgros" data-sp="go">Lancer le spécial</button><button type="button" data-sp="cancel">Annuler</button></div></td></tr>';
+      }
     }
-    html += '</table><p class="aide">Ventes et refus sont comptés depuis ton dernier changement de prix. Prix conseillé de départ : celui affiché à l’ouverture du jeu.</p>';
+    html += '</table><p class="aide">Ventes et refus sont comptés depuis ton dernier changement de prix. Deux spéciaux au plus en même temps.</p>';
     this.accEl.innerHTML = html;
   }
 
@@ -259,12 +298,13 @@ export class Tablet {
   renderStaff() {
     const staff = this.game.staff;
     const dots = (v) => '●'.repeat(v >= 1.2 ? 3 : v >= 0.9 ? 2 : 1) + '○'.repeat(v >= 1.2 ? 0 : v >= 0.9 ? 1 : 2);
-    let html = `<p class="aide">Les salaires sont payés à la fin de chaque journée et inscrits dans les comptes. Total par jour : <b>${prix(staff.wages())}</b>.</p>`;
+    const svc = this.game.service;
+    let html = `<p class="aide">Un employé est payé seulement les jours où il travaille. Les salaires sortent de la caisse à la fin de la journée. Salaires d’aujourd’hui : <b>${prix(staff.wages())}</b>.</p>`;
     html += '<h3>Ton équipe</h3><table><tr><th>Employé</th><th>Salaire</th><th>Poste</th><th>En ce moment</th><th></th></tr>';
     for (const e of staff.team) {
-      html += `<tr><td><b>${e.def.name}</b><br><small>Rapidité ${dots(e.def.speed)}</small></td><td>${prix(e.def.wage)} / jour</td><td><div class="postes">` +
+      html += `<tr><td><b>${e.def.name}</b><br><small>Rapidité ${dots(e.def.speed)}</small></td><td>${prix(staff.wageOf(e))} / jour<br><small>${e.mode === 'plein' ? 'temps plein' : e.mode === 'partiel' ? 'temps partiel' : 'sur appel'}</small></td><td><div class="postes">` +
         POSTS.map(([id, name]) => `<button type="button" data-post="${id}" data-who="${e.def.id}" class="${e.post === id ? 'on' : ''}">${name}</button>`).join('') +
-        `</div></td><td><small>${staff.status(e)}</small></td><td><button type="button" class="act no" data-fire="${e.def.id}">Renvoyer</button></td></tr>`;
+        `</div></td><td><small>${staff.present(e) ? staff.status(e) : 'Absent aujourd’hui'}</small></td><td><button type="button" class="act no" data-fire="${e.def.id}">Renvoyer</button></td></tr>`;
     }
     if (!staff.team.length) html += '<tr><td colspan="5">Personne pour le moment. Embauche un candidat ci-dessous.</td></tr>';
     html += '</table><h3>Candidats</h3><table><tr><th>Candidat</th><th>Profil</th><th>Rapidité</th><th>Salaire</th><th></th></tr>';
@@ -272,6 +312,21 @@ export class Tablet {
       html += `<tr><td><b>${c.name}</b></td><td>${c.about}</td><td>${dots(c.speed)}</td><td>${prix(c.wage)} / jour</td><td><button type="button" class="act go" data-hire="${c.id}">Embaucher</button></td></tr>`;
     if (staff.team.length === CANDIDATES.length) html += '<tr><td colspan="5">Tous les candidats travaillent déjà pour toi.</td></tr>';
     html += '</table>';
+    // les horaires : temps plein, temps partiel (jours choisis) ou sur appel (appelé pour un jour)
+    if (staff.team.length) {
+      const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'], d = svc.day;
+      const quoi = (k) => { const w = svc.weekday(d + k); return `${w.name.toLowerCase()}, environ ${svc.forecast(d + k)} clients${w.event ? ', ' + w.event : ''}`; };
+      html += '<h3>Horaires <small>temps partiel et sur appel : pour les jours achalandés</small></h3><div class="taches horaires">';
+      for (const e of staff.team) {
+        html += `<div><b>${e.def.name}</b><small>${staff.present(e) ? 'Travaille aujourd’hui' : 'Absent aujourd’hui'} · ${prix(staff.wageOf(e))} par jour travaillé</small><div class="mchips">` +
+          [['plein', 'Temps plein'], ['partiel', 'Temps partiel'], ['appel', 'Sur appel']].map(([m, t]) => `<button type="button" data-mode="${m}" data-who="${e.def.id}" class="${e.mode === m ? 'on' : ''}">${t}</button>`).join('') + '</div>';
+        if (e.mode === 'partiel') html += '<p>Ses jours de travail :</p><div class="mchips">' + JOURS.map((j, i) => `<button type="button" data-wd="${i}" data-who="${e.def.id}" class="${e.days.includes(i) ? 'on' : ''}">${j}</button>`).join('') + '</div>';
+        if (e.mode === 'appel') html += '<p>Payé 25 % de plus, seulement les jours où tu l’appelles. Appelé le jour même, il peut ne pas être libre.</p><div class="mchips">' +
+          [0, 1].map((k) => `<button type="button" data-call="${d + k}" data-who="${e.def.id}" class="${e.calls.includes(d + k) ? 'on' : ''}"${k === 0 && e.noAnswer === d && !e.calls.includes(d) ? ' disabled' : ''}>${e.calls.includes(d + k) ? '✓ Vient ' : k === 0 && e.noAnswer === d ? 'Ne répond pas : ' : 'Appeler pour '}${k ? 'demain' : 'aujourd’hui'} (${quoi(k)})</button>`).join('') + '</div>';
+        html += '</div>';
+      }
+      html += '</div>';
+    }
     // les tâches : le patron les assigne une par une, à chaque employé
     if (staff.team.length) html += '<h3>Tâches assignées <small>touche une tâche pour l’assigner ou la retirer</small></h3><div class="taches">';
     for (const e of staff.team) {
@@ -288,9 +343,16 @@ export class Tablet {
 
   // Bandeau de prévision : combien de clients aujourd'hui et demain.
   forecastText() {
-    const svc = this.game.service, d = svc.day, a = svc.weekday(d), b = svc.weekday(d + 1);
-    const week = [0, 1, 2, 3, 4, 5, 6].map((k) => `${svc.weekday(d + k).name.slice(0, 3)} ${svc.forecast(d + k)}`).join(' · ');
-    return `<b>${a.name}</b> : environ ${svc.forecast(d)} clients · <b>Demain ${b.name.toLowerCase()}</b> : environ ${svc.forecast(d + 1)}<br><small>7 jours : ${week}</small>`;
+    const svc = this.game.service, d = svc.day, a = svc.weekday(d), b = svc.weekday(d + 1), bus = svc.bus;
+    const ev = (w) => (w.event ? ` (${w.event})` : '');
+    const week = [0, 1, 2, 3, 4, 5, 6].map((k) => { const w = svc.weekday(d + k); return `${w.event ? '★ ' : ''}${w.name.slice(0, 3)} ${svc.forecast(d + k)}`; }).join(' · ');
+    let html = `<b>${a.name}${ev(a)}</b> : environ ${svc.forecast(d)} clients · <b>Demain ${b.name.toLowerCase()}${ev(b)}</b> : environ ${svc.forecast(d + 1)}<br><small>7 jours : ${week}</small>`;
+    // un jour achalandé s'en vient : on le dit d'avance, pour prévoir stock et renfort
+    const next = [1, 2, 3, 4, 5, 6].map((k) => ({ k, w: svc.weekday(d + k) })).find((x) => x.w.event);
+    if (next) html += `<br><small>★ ${next.w.event} ${next.k === 1 ? 'demain' : next.w.name.toLowerCase()} : environ ${svc.forecast(d + next.k)} clients. Prévois du stock et du renfort (onglet Employés).</small>`;
+    if (bus && bus.ok == null) html += `<br><span class="bus">☎ Un organisme veut venir demain en autobus : <b>${bus.n} clients</b> d’un coup, et une prime de ${prix(2 * bus.n)} si tous sont servis. <button type="button" data-bus="1">Accepter</button><button type="button" data-bus="0">Refuser</button></span>`;
+    else if (bus && bus.ok) html += `<br><span class="bus">🚌 Autobus de <b>${bus.n} clients</b> ${bus.day === d ? 'aujourd’hui' : 'demain'}.</span>`;
+    return html;
   }
 
   render() {

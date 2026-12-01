@@ -652,3 +652,25 @@ body.small-screen #ticket.open { overflow-y: auto; -webkit-overflow-scrolling: t
 #ticket ul.next.live { opacity: 1; }
 #ticket ul.next.live li::before { content: "○"; }
 #ticket ul.next.live li.ok::before { content: "✓"; }
+
+/* tablette : spéciaux et horaires */
+#tab-accounts tr.spform td { background: #1d2530; border-radius: 10px; text-align: left; }
+#tab-accounts tr.spform .mchips { margin: 6px 0; align-items: center; }
+#tab-accounts tr.spform .mchips span { font-size: 13px; opacity: .8; min-width: 56px; }
+#tab-accounts tr.spform p { margin: 6px 0; font-size: 13px; }
+#tab-accounts .mact i { display: inline-block; margin-bottom: 4px; }
+#tab-accounts .horaires .mchips { margin-top: 6px; }
+#tab-accounts .horaires .mchips button:disabled { opacity: .35; }
+#tab-forecast .bus { display: inline-block; margin-top: 4px; }
+#tab-forecast .bus button { min-height: 34px; margin-left: 6px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--gold); color: #241a08; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+#tab-forecast .bus button[data-bus="0"] { background: #46525f; color: var(--cream); }
+
+/* billet d'une commande double : les deux sous-marins côte à côte */
+#ticket .duo { display: flex; gap: 10px; align-items: flex-start; }
+#ticket .duo .col { flex: 1; min-width: 0; }
+#ticket .duo .part { margin-top: 2px; }
+#ticket ul.avec { margin-top: 6px; padding-top: 5px; border-top: 1px dashed #c9bda6; }
+body:not(.small-screen) #ticket.duo { width: min(600px, 72vw); }
+body.small-screen #ticket.duo.open { width: min(600px, 44vw); } /* sans couvrir le bouton pause, au centre */
+body.small-screen #ticket.duo:not(.open) .duo { display: none; }
+body.small-screen #ticket:not(.open) ul.avec { display: none; }
