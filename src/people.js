@@ -112,17 +112,28 @@ export async function loadPeople(onProgress) {
   const hitGeo = new THREE.BoxGeometry(0.52, 1.75, 0.36).translate(0, 0.875, 0);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   let next = Math.floor(Math.random() * models.length);
+  const reserved = new Set(); // personnages des employés
+  // les personnages des employés sont réservés dès le départ, qu'ils soient embauchés ou non
+  for (const [sexe, rank] of [['f', 0], ['m', 0], ['m', 1]]) { const same = models.filter((x) => x.sexe === sexe); if (same.length > rank + 1) reserved.add(same[rank]); }
 
   return {
     count: models.length,
     // Un client : groupe à placer dans la scène, boîte de clic, et bascule marche / attente.
-    make(sexe) {
-      let m = models[next++ % models.length];
-      // un employé nommé : on prend le prochain modèle du bon sexe
-      for (let k = 0; sexe && m.sexe !== sexe && k < models.length; k++) m = models[next++ % models.length];
+    // `fixed` (un employé) : { rank, tall }. Il garde toujours le même personnage (le rank-ième de son sexe) et la même
+    // taille. Ces personnages lui sont réservés : aucun client ne les porte.
+    make(sexe, fixed) {
+      let m;
+      if (fixed) {
+        const same = models.filter((x) => x.sexe === sexe);
+        m = same[fixed.rank % Math.max(1, same.length)] || models[0];
+        reserved.add(m);
+      } else {
+        m = models[next++ % models.length];
+        for (let k = 0; k < models.length && ((sexe && m.sexe !== sexe) || (reserved.has(m) && reserved.size < models.length)); k++) m = models[next++ % models.length];
+      }
       const group = new THREE.Group();
       const body = SkeletonUtils.clone(m.fbx);
-      const tall = 1.6 + Math.random() * 0.2; // taille en mètres
+      const tall = fixed?.tall ?? 1.6 + Math.random() * 0.2; // taille en mètres
       body.scale.setScalar(tall / m.height);
       group.add(body);
       const hit = new THREE.Mesh(hitGeo, hitMat);

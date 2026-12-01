@@ -10,9 +10,9 @@ import { BREADS, BOL } from './data.js';
 import { BOWL_R } from './sandwich.js';
 
 export const CANDIDATES = [
-  { id: 'lea', name: 'Léa', sexe: 'f', speed: 1.3, wage: 55, care: 0.98, about: 'Rapide et précise' },
-  { id: 'marc', name: 'Marc', sexe: 'm', speed: 1.0, wage: 40, care: 0.93, about: 'Régulier' },
-  { id: 'sam', name: 'Sam', sexe: 'm', speed: 0.75, wage: 28, care: 0.85, about: 'Débutant : lent, oublie parfois un morceau' },
+  { id: 'lea', name: 'Léa', sexe: 'f', look: { rank: 0, tall: 1.66 }, speed: 1.3, wage: 55, care: 0.98, about: 'Rapide et précise' },
+  { id: 'marc', name: 'Marc', sexe: 'm', look: { rank: 0, tall: 1.8 }, speed: 1.0, wage: 40, care: 0.93, about: 'Régulier' },
+  { id: 'sam', name: 'Sam', sexe: 'm', look: { rank: 1, tall: 1.72 }, speed: 0.75, wage: 28, care: 0.85, about: 'Débutant : lent, oublie parfois un morceau' },
 ];
 export const POSTS = [
   ['sousmarins', 'Sous-marins'],
@@ -65,7 +65,7 @@ export class Staff {
     return this.team.some((e) => e.def.id === id);
   }
   add(def, post = 'sousmarins', tasks = {}) {
-    const fig = this.game.people ? this.game.people.make(def.sexe) : null;
+    const fig = this.game.people ? this.game.people.make(def.sexe, def.look) : null;
     const group = fig ? fig.group : new THREE.Group();
     this.game.scene.add(group);
     const e = { def, post, fig, group, job: null, timer: 0, wait: 0, tasks: { ...tasks } };

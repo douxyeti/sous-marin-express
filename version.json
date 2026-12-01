@@ -1,8 +1,14 @@
 {
-  "version": 51,
+  "version": 52,
   "date": "2026-11-30",
-  "notes": "Nouvel onglet Menu dans la tablette : crée tes propres sous-marins.",
+  "notes": "Léa, Marc et Sam gardent toujours la même apparence.",
   "history": [
+    {
+      "v": 52,
+      "items": [
+        "Employés : Léa, Marc et Sam gardent toujours le même personnage et la même taille. Aucun client ne leur ressemble."
+      ]
+    },
     {
       "v": 51,
       "items": [
